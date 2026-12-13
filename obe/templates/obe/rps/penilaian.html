@@ -1,0 +1,65 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<form method="post" class="card bg-base-100 shadow"><div class="card-body">
+  {% csrf_token %}
+  <div class="flex justify-between items-center gap-4">
+    <p class="text-sm opacity-70">Isi persentase tiap jenis asesmen per Sub-CPMK (1 sampai 6 jenis; kosong atau 0 berarti tidak dipakai). Total tiap Sub-CPMK harus 100. Sub-CPMK yang dikosongkan seluruhnya dibiarkan sebagai draf.</p>
+    <button class="btn btn-primary">Simpan rencana asesmen</button>
+  </div>
+  {% if not kolom %}
+    <div class="alert alert-warning">Belum ada Sub-CPMK. Buat dulu pada tab Sub-CPMK.</div>
+  {% else %}
+  <div class="overflow-x-auto"><table class="table">
+    <thead><tr><th>Persentase dalam Sub-CPMK (%)</th>
+      {% for k in kolom %}<th class="text-center">{{ k.obj.kode }}<br><span class="font-normal text-xs">{{ k.obj.cpl.kode }}{% if k.bobot is not None %} · {{ k.bobot|floatformat:2 }}%{% endif %}</span></th>{% endfor %}
+    </tr></thead>
+    <tbody>
+      {% for b in baris %}
+      <tr><td class="font-medium">{{ b.label }}</td>
+        {% for s in b.sel %}<td class="text-center"><input name="{{ s.nama }}" value="{{ s.nilai }}" inputmode="decimal" data-kol="{{ s.kunci }}" aria-label="{{ b.label }} {{ s.sub }}" class="input input-bordered input-sm w-20 text-right"></td>{% endfor %}
+      </tr>
+      {% endfor %}
+      <tr class="font-semibold"><td>Total</td>
+        {% for k in kolom %}<td class="text-center"><span class="badge badge-ghost" data-total="{{ k.kunci }}">0</span>
+          {% for g in k.galat %}<div class="text-error text-xs mt-1">{{ g }}</div>{% endfor %}</td>{% endfor %}
+      </tr>
+    </tbody>
+  </table></div>
+  {% endif %}
+</div></form>
+
+<div class="card bg-base-100 shadow mt-4"><div class="card-body">
+  <h2 class="card-title text-base">Normalisasi terhadap nilai mata kuliah (otomatis)</h2>
+  {% if norm %}
+  <div class="overflow-x-auto"><table class="table">
+    <thead><tr><th>Komponen</th>{% for k in kolom %}<th class="text-center">{{ k.obj.kode }}</th>{% endfor %}<th class="text-center">Total MK</th></tr></thead>
+    <tbody>
+      {% for b in norm.baris %}
+      <tr><td class="font-medium">{{ b.label }}</td>
+        {% for v in b.sel %}<td class="text-center">{% if v is not None %}{{ v|floatformat:2 }}{% else %}<span class="opacity-40">–</span>{% endif %}</td>{% endfor %}
+        <td class="text-center font-semibold">{{ b.total|floatformat:2 }}</td></tr>
+      {% endfor %}
+      <tr class="font-semibold"><td>Bobot Sub-CPMK</td>{% for v in norm.bobot %}<td class="text-center">{{ v|floatformat:2 }}</td>{% endfor %}<td class="text-center">100,00</td></tr>
+    </tbody>
+  </table></div>
+  {% else %}
+    <div class="alert">Isi tab Pertemuan dulu agar bobot Sub-CPMK dan normalisasi dapat dihitung.</div>
+  {% endif %}
+</div></div>
+
+<script>
+function hitungTotal() {
+  document.querySelectorAll('[data-total]').forEach(function (el) {
+    var k = el.dataset.total, jumlah = 0, ada = false;
+    document.querySelectorAll('input[data-kol="' + k + '"]').forEach(function (i) {
+      var v = parseFloat((i.value || '0').replace(',', '.'));
+      if (!isNaN(v)) { jumlah += v; if (v > 0) ada = true; }
+    });
+    el.textContent = Math.round(jumlah * 100) / 100;
+    el.className = 'badge ' + (!ada ? 'badge-ghost' : (Math.abs(jumlah - 100) < 0.005 ? 'badge-success' : 'badge-error'));
+  });
+}
+document.addEventListener('input', function (e) { if (e.target.dataset && e.target.dataset.kol) hitungTotal(); });
+hitungTotal();
+</script>
+{% endblock %}

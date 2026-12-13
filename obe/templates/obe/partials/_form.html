@@ -1,0 +1,19 @@
+<form id="form-area" class="card bg-base-100 border border-base-300 p-4 my-4"
+      hx-post="{{ action }}" hx-target="#form-area" hx-swap="outerHTML">
+  <h3 class="font-semibold mb-3">{{ judul }}</h3>
+  <div class="grid gap-3 md:grid-cols-2">
+    {% for f in form %}
+      <label class="form-control {% if f.name == 'deskripsi' or f.name == 'sdgs' %}md:col-span-2{% endif %}">
+        <span class="label-text mb-1">{{ f.label }}</span>
+        {{ f }}
+        {% if f.help_text %}<span class="text-xs opacity-70 mt-1">{{ f.help_text }}</span>{% endif %}
+        {% for e in f.errors %}<span class="text-error text-sm">{{ e }}</span>{% endfor %}
+      </label>
+    {% endfor %}
+  </div>
+  {% for e in form.non_field_errors %}<div class="text-error text-sm mt-2">{{ e }}</div>{% endfor %}
+  <div class="flex gap-2 mt-4">
+    <button class="btn btn-primary">Simpan</button>
+    <button type="button" class="btn" hx-get="{% url 'obe:kosong' %}" hx-target="#form-area" hx-swap="outerHTML">Batal</button>
+  </div>
+</form>

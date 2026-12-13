@@ -1,0 +1,14 @@
+{% extends "obe/base.html" %}
+{% block judul %}{{ mk.kode }} {{ mk.nama }}{% endblock %}
+{% block isi %}
+<div class="text-sm breadcrumbs"><ul>
+  <li><a href="{% url 'obe:kurikulum' mk.kurikulum_id %}">{{ mk.kurikulum.nama }}</a></li>
+  <li><a href="{% url 'obe:mk_daftar' mk.kurikulum_id %}">Mata kuliah</a></li><li>{{ mk.kode }}</li></ul></div>
+<h1 class="text-2xl font-bold">{{ mk.kode }} {{ mk.nama }}</h1>
+<p class="text-sm opacity-70 mb-4">{{ mk.sks }} SKS · {{ mk.get_jenis_display }}</p>
+<div role="tablist" class="tabs tabs-boxed bg-base-100 mb-4">
+  {% for key, nama, url in tabs %}{% if url %}<a role="tab" href="{{ url }}" class="tab {% if key == aktif %}tab-active{% endif %}">{{ nama }}</a>{% else %}<span class="tab tab-disabled" title="Belum tersedia">{{ nama }}</span>{% endif %}{% endfor %}
+  {% for nama in segera %}<span class="tab tab-disabled" title="Belum tersedia">{{ nama }}</span>{% endfor %}
+</div>
+{% block tab %}{% endblock %}
+{% endblock %}

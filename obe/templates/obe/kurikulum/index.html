@@ -1,0 +1,32 @@
+{% extends "obe/base.html" %}
+{% block judul %}Kurikulum dan CPL{% endblock %}
+{% block isi %}
+<h1 class="text-2xl font-bold mb-1">Kurikulum dan CPL</h1>
+<p class="text-sm opacity-70 mb-6">Pilih kurikulum, atau buat kurikulum baru dengan ID berupa tahun mulai berlaku.</p>
+<div class="grid gap-6 md:grid-cols-2">
+  <section class="card bg-base-100 shadow"><div class="card-body">
+    <h2 class="card-title">Kurikulum</h2>
+    {% for p in prodi %}
+      <div class="font-semibold mt-2">{{ p.nama }}</div>
+      <ul class="menu bg-base-200 rounded-box">
+        {% for k in p.kurikulum.all %}<li><a href="{% url 'obe:kurikulum' k.pk %}">{{ k.nama }}</a></li>
+        {% empty %}<li class="opacity-70 p-2">Belum ada kurikulum.</li>{% endfor %}
+      </ul>
+    {% empty %}
+      <p>Belum ada prodi. Buat dulu lewat <a class="link" href="{% url 'admin:obe_prodi_add' %}">halaman admin</a>.</p>
+    {% endfor %}
+  </div></section>
+  <section class="card bg-base-100 shadow"><div class="card-body">
+    <h2 class="card-title">Kurikulum baru</h2>
+    <form method="post" class="grid gap-3">
+      {% csrf_token %}
+      {% for f in form %}
+        <label class="form-control"><span class="label-text mb-1">{{ f.label }}</span>{{ f }}
+          {% for e in f.errors %}<span class="text-error text-sm">{{ e }}</span>{% endfor %}</label>
+      {% endfor %}
+      {% for e in form.non_field_errors %}<div class="text-error text-sm">{{ e }}</div>{% endfor %}
+      <button class="btn btn-primary">Simpan kurikulum</button>
+    </form>
+  </div></section>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<h2 class="text-xl font-bold mb-3">Pratinjau bantuan AI — rincian pertemuan</h2>
+<p class="mb-3">Periksa dan sunting semua rincian. Data baru disimpan setelah Anda menekan Simpan.</p>
+{% if error %}<div role="alert" class="alert alert-error mb-3">{{ error }}</div>{% endif %}
+<form method="post">{% csrf_token %}
+<div class="overflow-x-auto"><table class="table"><thead><tr><th>Pertemuan</th><th>Indikator</th><th>Kriteria dan teknik</th><th>Metode luring</th><th>Aktivitas daring</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.nomor }}</td>
+<td><textarea aria-label="Indikator pertemuan {{ r.nomor }}" name="indikator_{{ r.id }}" maxlength="5000" required class="textarea textarea-bordered">{{ r.indikator }}</textarea></td>
+<td><textarea aria-label="Kriteria dan teknik pertemuan {{ r.nomor }}" name="kriteria_teknik_{{ r.id }}" maxlength="5000" required class="textarea textarea-bordered">{{ r.kriteria_teknik }}</textarea></td>
+<td><textarea aria-label="Metode luring pertemuan {{ r.nomor }}" name="metode_luring_{{ r.id }}" maxlength="5000" required class="textarea textarea-bordered">{{ r.metode_luring }}</textarea></td>
+<td><textarea aria-label="Aktivitas daring pertemuan {{ r.nomor }}" name="aktivitas_daring_{{ r.id }}" maxlength="5000" required class="textarea textarea-bordered">{{ r.aktivitas_daring }}</textarea></td></tr>{% endfor %}
+</tbody></table></div><button type="submit" class="btn btn-primary">Simpan</button> <button type="submit" name="batal" value="1" formnovalidate class="btn">Batal</button></form>
+{% endblock %}

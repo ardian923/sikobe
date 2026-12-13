@@ -1,0 +1,12 @@
+<tr id="p-{{ b.p.pk }}" hx-post="{% url 'obe:pertemuan_simpan' b.p.pk %}" hx-trigger="change" hx-include="closest tr" hx-swap="outerHTML">
+  <td>{{ b.p.nomor }}</td>
+  <td><input name="materi" value="{{ b.p.materi }}" aria-label="Materi pertemuan {{ b.p.nomor }}" class="input input-bordered input-sm w-full min-w-48"></td>
+  <td><select name="sub" aria-label="Sub-CPMK pertemuan {{ b.p.nomor }}" class="select select-bordered select-sm">
+    <option value="">— pilih —</option>
+    {% for s in pilihan_sub %}<option value="{{ s.pk }}" {% if s.pk == b.p.sub_cpmk_id %}selected{% endif %}>{{ s.label }}</option>{% endfor %}
+  </select></td>
+  <td>{% if b.cpl %}<span class="badge badge-outline">{{ b.cpl }}</span>{% else %}–{% endif %}</td>
+  {% for c in b.sel %}
+  <td class="text-center">{% if c.ada %}<input type="checkbox" name="tanda" value="{{ c.jenis }}" {% if c.centang %}checked{% endif %} class="checkbox checkbox-sm checkbox-primary" aria-label="{{ c.jenis }} pertemuan {{ b.p.nomor }}">{% else %}<span class="opacity-30">–</span>{% endif %}</td>
+  {% endfor %}
+</tr>

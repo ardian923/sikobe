@@ -1,0 +1,66 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<div class="flex justify-between items-center mb-3">
+  <div><h2 class="text-xl font-bold">Kelas {{ kelas.nama_kelas }} · periode {{ kelas.periode }}</h2>
+    <a class="link text-sm" href="{% url 'obe:kelas_daftar' mk.pk %}">Semua kelas</a></div>
+</div>
+
+<section class="card bg-base-100 shadow mb-4"><div class="card-body">
+  <h3 class="card-title text-base">Template dan unggah nilai</h3>
+  {% if not kolom %}
+    <div class="alert alert-warning">Belum ada rencana asesmen. Isi tab Komponen Penilaian dulu.</div>
+  {% else %}
+    <p class="text-sm opacity-70">Unduh template (NIM, nama, dan satu kolom per asesmen), isi nilainya, lalu unggah. Mahasiswa yang belum terdaftar ikut didaftarkan. Sel yang dikosongkan dianggap 0. Anda akan melihat pratinjau sebelum data disimpan.</p>
+    <div class="flex flex-wrap gap-3 items-center">
+      <a class="btn btn-outline" href="{% url 'obe:kelas_template' kelas.pk %}">Unduh template Excel</a>
+      <form method="post" action="{% url 'obe:kelas_unggah' kelas.pk %}" enctype="multipart/form-data" class="flex gap-2 items-center">
+        {% csrf_token %}
+        <input type="file" name="berkas" accept=".xlsx" class="file-input file-input-bordered" required>
+        <button class="btn btn-primary">Unggah</button>
+      </form>
+    </div>
+  {% endif %}
+  {% if galat_unggah %}
+    <div class="alert alert-error mt-3 block">
+      <div class="font-semibold">Unggahan ditolak ({{ jml_galat }} masalah). Tidak ada data yang disimpan.</div>
+      <ul class="list-disc ml-5 text-sm">{% for g in galat_unggah %}<li>{{ g }}</li>{% endfor %}</ul>
+      {% if jml_galat > 50 %}<div class="text-sm">Hanya 50 pertama yang ditampilkan.</div>{% endif %}
+    </div>
+  {% endif %}
+</div></section>
+
+<section class="card bg-base-100 shadow mb-4"><div class="card-body">
+  <h3 class="card-title text-base">Nilai per jenis asesmen</h3>
+  <div class="overflow-x-auto"><table class="table table-sm">
+    <thead>
+      <tr><th rowspan="2">NIM</th><th rowspan="2">Nama</th><th rowspan="2">Angkatan</th>
+        {% for g in grup %}<th colspan="{{ g.n }}" class="text-center border-l border-base-300">{{ g.sub.cpmk.kode }}/{{ g.sub.kode }}<br><span class="font-normal text-xs">{{ g.sub.cpl.kode }}</span></th>{% endfor %}</tr>
+      <tr>{% for k in kolom %}<th class="text-center text-xs font-medium">{{ k.asesmen.get_jenis_display }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for b in baris1 %}
+      <tr><td>{{ b.p.mahasiswa.nim }}</td><td>{{ b.p.mahasiswa.nama }}</td><td>{{ b.p.mahasiswa.tahun_angkatan|default_if_none:"–" }}</td>
+        {% for v in b.sel %}<td class="text-center">{% if v is None %}<span class="badge badge-warning badge-sm">kosong</span>{% else %}{{ v|floatformat:"-2" }}{% endif %}</td>{% endfor %}</tr>
+      {% empty %}<tr><td colspan="{{ kolom|length|add:3 }}" class="opacity-70">Belum ada peserta. Unggah template yang sudah diisi.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="card bg-base-100 shadow"><div class="card-body">
+  <h3 class="card-title text-base">Nilai per Sub-CPMK (dihitung otomatis)</h3>
+  <p class="text-sm opacity-70">Nilai Sub-CPMK = jumlah (skor asesmen × persentasenya). Tanda ▼ merah berarti di bawah ambang {{ ambang|floatformat:"-2" }}.</p>
+  {% if not ada_bobot %}<div class="alert">Isi tab Pertemuan dulu agar nilai mata kuliah dapat dihitung.</div>{% endif %}
+  <div class="overflow-x-auto"><table class="table table-sm">
+    <thead><tr><th>NIM</th><th>Nama</th><th>Angkatan</th>
+      {% for s in sub_kolom %}<th class="text-center">{{ s.kode }}<br><span class="font-normal text-xs">{{ s.cpl.kode }}</span></th>{% endfor %}
+      <th class="text-center">Nilai MK</th></tr></thead>
+    <tbody>
+      {% for b in baris2 %}
+      <tr><td>{{ b.p.mahasiswa.nim }}</td><td>{{ b.p.mahasiswa.nama }}</td><td>{{ b.p.mahasiswa.tahun_angkatan|default_if_none:"–" }}</td>
+        {% for c in b.sel %}<td class="text-center">{% if c.nilai is None %}–{% elif c.rendah %}<span class="text-error font-semibold">{{ c.nilai|floatformat:2 }} ▼</span>{% else %}{{ c.nilai|floatformat:2 }}{% endif %}</td>{% endfor %}
+        <td class="text-center font-semibold">{% if b.mk is not None %}{{ b.mk|floatformat:2 }}{% else %}–{% endif %}</td></tr>
+      {% empty %}<tr><td colspan="{{ sub_kolom|length|add:4 }}" class="opacity-70">Belum ada peserta.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div></section>
+{% endblock %}

@@ -1,0 +1,23 @@
+<div class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+  {% for b in baris %}<span><strong>{{ b.obj.kode }}</strong> · {{ b.pertemuan }} pertemuan · {% if b.bobot is not None %}{{ b.bobot|floatformat:2 }}%{% else %}–{% endif %}</span>
+  {% empty %}<span class="opacity-70">Belum ada Sub-CPMK.</span>{% endfor %}
+</div>
+<div class="flex flex-wrap gap-2 mt-2">
+  <span class="badge {% if terpetakan == total %}badge-success{% else %}badge-warning{% endif %}">{{ terpetakan }} dari {{ total }} pertemuan terpetakan</span>
+  {% for m in masalah %}<span class="badge badge-warning badge-outline">{{ m }}</span>{% endfor %}
+</div>
+<div class="mt-3 flex flex-wrap items-center gap-2">
+  {% if not kendala %}
+    <a class="btn btn-primary btn-sm" href="{% url 'obe:rps_unduh' mk.pk %}">Unduh RPS (Word)</a>
+  {% else %}
+    <button class="btn btn-sm" disabled>Unduh RPS (Word)</button>
+  {% endif %}
+  {% if not kendala %}
+    <a class="btn btn-outline btn-primary btn-sm" href="{% url 'obe:eldiru_unduh' mk.pk %}">Ekspor ke Eldiru (.mbz)</a>
+  {% else %}
+    <button class="btn btn-sm" disabled>Ekspor ke Eldiru (.mbz)</button>
+  {% endif %}
+  {% if kendala %}
+    <span class="text-sm opacity-70">Unduhan tersedia setelah semua pertemuan diisi: {{ kendala|join:"; " }}.</span>
+  {% endif %}
+</div>

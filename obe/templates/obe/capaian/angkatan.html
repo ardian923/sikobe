@@ -1,0 +1,39 @@
+{% extends "obe/capaian/base.html" %}
+{% block tab %}
+{% if not tahun_ada %}
+  <div class="alert">Belum ada mahasiswa dengan tahun angkatan yang terbaca dari NIM.</div>
+{% else %}
+  <form method="get" class="card bg-base-100 shadow p-4 mb-4 flex flex-row gap-3 items-center flex-wrap">
+    <label class="text-sm" for="angkatan">Angkatan</label>
+    <select id="angkatan" name="angkatan" class="select select-bordered select-sm" onchange="this.form.submit()">
+      {% for t in tahun_ada %}<option value="{{ t|stringformat:'d' }}" {% if t == tahun %}selected{% endif %}>{{ t|stringformat:'d' }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn btn-sm">Tampilkan</button></noscript>
+    {% if jumlah %}<span class="badge badge-outline">{{ jumlah }} mahasiswa</span>{% endif %}
+    {% if tanpa_angkatan %}<span class="text-sm opacity-70">{{ tanpa_angkatan }} mahasiswa tidak dapat dibaca angkatannya dari NIM.</span>{% endif %}
+  </form>
+  {% if baris %}
+  <div class="card bg-base-100 shadow"><div class="card-body">
+    <div class="flex flex-wrap gap-3 text-sm">
+      {% for label, kelas in legenda %}<span class="inline-flex items-center gap-1"><span class="inline-block w-4 h-4 rounded {{ kelas }}"></span>{{ label }}</span>{% endfor %}
+      <span class="opacity-70">(angka = jumlah mahasiswa; nilai CPL sementara)</span>
+    </div>
+    <div class="overflow-x-auto"><table class="table">
+      <thead><tr><th>CPL</th><th>Rata-rata nilai</th><th>Nilai ≥ ambang</th><th>Sebaran nilai CPL</th></tr></thead>
+      <tbody>
+        {% for b in baris %}
+        <tr><td class="font-semibold">{{ b.cpl }}</td>
+          <td>{% if b.rata_nilai is not None %}{{ b.rata_nilai|floatformat:2 }}{% else %}–{% endif %}</td>
+          
+          <td>{% if b.tercapai %}<div class="flex items-center gap-2"><progress class="progress progress-primary w-24" value="{{ b.tercapai_persen }}" max="100"></progress><span>{{ b.tercapai_persen }}%</span></div><div class="text-xs opacity-70">{{ b.tercapai.0 }} dari {{ b.tercapai.1 }}</div>{% else %}–{% endif %}</td>
+          <td><div class="flex w-64 h-7 rounded overflow-hidden bg-base-200">
+            {% for s in b.segmen %}<div class="{{ s.kelas }} flex items-center justify-center text-xs font-semibold" style="width: {{ s.persen|stringformat:'.2f' }}%" title="{{ s.label }}: {{ s.n }} mahasiswa">{% if s.n %}{{ s.n }}{% endif %}</div>{% endfor %}
+          </div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="text-sm opacity-70">Persentase pada tabel menunjukkan nilai CPL di atas ambang, tanpa mempertimbangkan syarat status MK wajib atau SKS pilihan.</p>
+  </div></div>
+  {% endif %}
+{% endif %}
+{% endblock %}

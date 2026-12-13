@@ -1,0 +1,49 @@
+{% extends "obe/base.html" %}
+{% block judul %}{{ kurikulum.nama }}{% endblock %}
+{% block isi %}
+<div class="flex justify-between items-center mb-6">
+  <div><h1 class="text-2xl font-bold">{{ kurikulum.nama }}</h1><p class="text-sm opacity-70">{{ kurikulum.prodi }}</p></div>
+  <div class="flex gap-2">
+    <a class="btn btn-outline" href="{% url 'obe:capaian' kurikulum.pk %}">Capaian CPL</a>
+    <a class="btn btn-primary" href="{% url 'obe:mk_daftar' kurikulum.pk %}">Daftar mata kuliah</a>
+  </div>
+</div>
+
+<section class="card bg-base-100 shadow mb-6"><div class="card-body">
+  <div class="flex justify-between items-center">
+    <h2 class="card-title">CPL {{ kurikulum.nama }}</h2>
+    <button class="btn btn-sm btn-outline" hx-get="{% url 'obe:cpl_tambah' kurikulum.pk %}" hx-target="#form-area" hx-swap="outerHTML">+ Tambah CPL</button>
+  </div>
+  <div id="form-area"></div>
+  {% include "obe/kurikulum/_cpl_tabel.html" %}
+</div></section>
+
+<section class="card bg-base-100 shadow"><div class="card-body">
+  <h2 class="card-title">Mata kuliah dan rencana CPL</h2>
+  <p class="text-sm opacity-70">Unduh template Excel (kode, nama, SKS, jenis, dan matriks CPL), isi, lalu unggah di sini.</p>
+  <div class="flex flex-wrap gap-3 items-center my-2">
+    <a class="btn btn-outline" href="{% url 'obe:mk_template' kurikulum.pk %}">Unduh template Excel</a>
+    <form method="post" action="{% url 'obe:mk_unggah' kurikulum.pk %}" enctype="multipart/form-data" class="flex gap-2 items-center">
+      {% csrf_token %}
+      <input type="file" name="berkas" accept=".xlsx" class="file-input file-input-bordered" required>
+      <button class="btn btn-primary">Unggah</button>
+    </form>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Kode</th><th>Nama mata kuliah</th><th>SKS</th><th>Jenis</th>
+        {% for c in cpl %}<th class="text-center">{{ c.kode }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for b in baris %}
+        <tr><td class="font-semibold">{{ b.mk.kode }}</td><td>{{ b.mk.nama }}</td><td>{{ b.mk.sks }}</td><td>{{ b.mk.get_jenis_display }}</td>
+          {% for t in b.tanda %}<td class="text-center">{% if t %}✓{% else %}–{% endif %}</td>{% endfor %}</tr>
+        {% empty %}<tr><td colspan="{{ cpl|length|add:4 }}" class="opacity-70">Belum ada mata kuliah. Unggah berkas Excel.</td></tr>{% endfor %}
+        {% if baris %}
+        <tr class="font-semibold"><td colspan="4">Total SKS pendukung CPL</td>
+          {% for s in total_sks %}<td class="text-center">{{ s }}</td>{% endfor %}</tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div></section>
+{% endblock %}

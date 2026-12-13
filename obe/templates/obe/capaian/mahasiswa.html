@@ -1,0 +1,36 @@
+{% extends "obe/capaian/base.html" %}
+{% block tab %}
+{% if not semua %}
+  <div class="alert">Belum ada mahasiswa yang terdaftar pada mata kuliah kurikulum ini.</div>
+{% else %}
+  <form method="get" class="card bg-base-100 shadow p-4 mb-4 flex flex-row gap-3 items-center flex-wrap">
+    <label class="text-sm" for="nim">Mahasiswa</label>
+    <select id="nim" name="nim" class="select select-bordered select-sm" onchange="this.form.submit()">
+      {% for x in semua %}<option value="{{ x.nim }}" {% if x.nim == m.nim %}selected{% endif %}>{{ x.nim }} · {{ x.nama }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn btn-sm">Tampilkan</button></noscript>
+    {% if m.tahun_angkatan %}<span class="badge badge-outline">Angkatan {{ m.tahun_angkatan }}</span>{% endif %}
+  </form>
+  <div class="card bg-base-100 shadow mb-4"><div class="card-body">
+    <h2 class="card-title text-base">Nilai sementara per semester (garis putus-putus: ambang {{ ambang|floatformat:"-2" }})</h2>
+    {% if grafik %}{{ grafik }}{% else %}<p class="opacity-70">Belum ada nilai CPL yang dapat digambarkan.</p>{% endif %}
+  </div></div>
+  <div class="card bg-base-100 shadow"><div class="card-body">
+    <h2 class="card-title text-base">Ringkasan per CPL{% if periode %} sampai periode {{ periode|last }}{% endif %}</h2>
+    <div class="overflow-x-auto"><table class="table">
+      <thead><tr><th>CPL</th><th>Cakupan SKS Pendukung</th><th>Nilai CPL</th><th>Status dan kelengkapan nilai</th><th>Diagnosis</th></tr></thead>
+      <tbody>
+        {% for b in baris %}
+        <tr><td class="font-semibold">{{ b.cpl }}</td>
+          <td>{% if b.cakupan_wajib is not None %}<div class="flex items-center gap-2"><progress class="progress progress-primary w-28" value="{{ b.cakupan_wajib|floatformat:0 }}" max="100"></progress><span>{{ b.cakupan_wajib|floatformat:0 }}%{% if b.ada_pilihan %}*{% endif %}</span></div>{% else %}–{% if b.ada_pilihan %}*{% endif %}{% endif %}</td>
+          <td>{% if b.nilai_sementara is not None %}{{ b.nilai_sementara|floatformat:2 }}{% else %}–{% endif %}</td>
+          <td>{% if b.jumlah_rendah %}<div class="text-warning">{{ b.jumlah_rendah }} MK pendukung di bawah ambang</div>{% endif %}<span class="badge {{ b.status_kelas }}">{{ b.status_label }}</span>{% if b.nilai_tidak_lengkap %} <span class="text-warning">Nilai belum lengkap ({{ b.jumlah_terisi }}/{{ b.jumlah_asesmen }} asesmen terisi)</span>{% endif %}</td>
+          <td><a class="btn btn-sm btn-outline" href="{% url 'obe:capaian_diagnosis' kurikulum.pk %}?nim={{ m.nim|urlencode }}&amp;cpl={{ b.cpl|urlencode }}">Lihat diagnosis</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="text-sm opacity-70">Cakupan SKS pendukung = SKS MK wajib pendukung yang terdaftar ÷ total SKS MK wajib pendukung. *Pada cakupan: CPL juga didukung MK pilihan, yang tidak masuk persentase; –* berarti CPL hanya didukung MK pilihan.</p>
+    <p class="text-sm opacity-70">Nilai menggunakan pendaftaran periode terakhir tiap mata kuliah, berbobot SKS; skor asesmen kosong dihitung 0. *Status dapat berubah jika nilai belum lengkap atau mahasiswa mengambil MK pilihan pendukung lainnya. MK pilihan yang belum diambil tidak dihitung; jika hanya terdapat MK pilihan, status final memerlukan lebih dari 3 SKS pilihan yang diambil.</p>
+  </div></div>
+{% endif %}
+{% endblock %}

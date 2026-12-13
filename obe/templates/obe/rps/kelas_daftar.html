@@ -1,0 +1,30 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<div class="grid gap-4 md:grid-cols-3">
+  <section class="card bg-base-100 shadow md:col-span-2"><div class="card-body">
+    <h2 class="card-title text-base">Kelas</h2>
+    <table class="table">
+      <thead><tr><th>Periode</th><th>Kelas</th><th>Peserta</th><th>Aksi</th></tr></thead>
+      <tbody>
+        {% for k in daftar %}
+        <tr><td class="font-semibold">{{ k.periode }}</td><td>{{ k.nama_kelas }}</td><td>{{ k.jml }}</td>
+          <td><a class="btn btn-sm btn-primary" href="{% url 'obe:kelas' k.pk %}">Buka</a></td></tr>
+        {% empty %}<tr><td colspan="4" class="opacity-70">Belum ada kelas. Buat kelas pada formulir di samping.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div></section>
+  <section class="card bg-base-100 shadow"><div class="card-body">
+    <h2 class="card-title text-base">Kelas baru</h2>
+    <form method="post" class="grid gap-3">
+      {% csrf_token %}
+      {% for f in form %}
+        <label class="form-control"><span class="label-text mb-1">{{ f.label }}</span>{{ f }}
+          {% if f.help_text %}<span class="text-xs opacity-70 mt-1">{{ f.help_text }}</span>{% endif %}
+          {% for e in f.errors %}<span class="text-error text-sm">{{ e }}</span>{% endfor %}</label>
+      {% endfor %}
+      {% for e in form.non_field_errors %}<div class="text-error text-sm">{{ e }}</div>{% endfor %}
+      <button class="btn btn-primary">Buat kelas</button>
+    </form>
+  </div></section>
+</div>
+{% endblock %}

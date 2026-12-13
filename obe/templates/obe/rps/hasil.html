@@ -1,0 +1,50 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<div class="card bg-base-100 shadow"><div class="card-body">
+  {% if not daftar %}
+    <div class="alert">Belum ada kelas. Buat kelas dan unggah nilai pada tab Nilai.</div>
+  {% else %}
+    <form method="get" class="flex items-center gap-2 flex-wrap">
+      <label class="text-sm" for="kelas">Kelas</label>
+      <select id="kelas" name="kelas" class="select select-bordered select-sm" onchange="this.form.submit()">
+        {% for k in daftar %}<option value="{{ k.pk }}" {% if k.pk == kelas.pk %}selected{% endif %}>{{ k.periode }} · Kelas {{ k.nama_kelas }} ({{ k.n }} peserta)</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-sm">Tampilkan</button></noscript>
+    </form>
+    {% if perlu_pertemuan %}
+      <div class="alert alert-warning">Isi tab Pertemuan dulu agar nilai dapat dihitung.</div>
+    {% elif hasil %}
+      <a class="btn btn-primary btn-sm" href="{% url 'obe:portofolio_unduh' mk.pk %}?kelas={{ kelas.pk }}">Unduh Portofolio</a>
+      <div class="stats stats-vertical sm:stats-horizontal shadow-sm border border-base-300 my-2">
+        <div class="stat"><div class="stat-title">Peserta</div><div class="stat-value text-2xl">{{ hasil.peserta }}</div></div>
+        <div class="stat"><div class="stat-title">Rata-rata nilai mata kuliah</div><div class="stat-value text-2xl">{% if hasil.rata_nilai_mk is not None %}{{ hasil.rata_nilai_mk|floatformat:2 }}{% else %}–{% endif %}</div></div>
+        <div class="stat"><div class="stat-title">Ambang CPL dan Sub-CPMK</div><div class="stat-value text-2xl">{{ ambang|floatformat:"-2" }}</div></div>
+      </div>
+      <p class="text-sm opacity-70">Nilai CPL di sini adalah kontribusi mata kuliah ini saja. Tercapai berarti nilai sama dengan atau di atas ambang.</p>
+      <div class="overflow-x-auto"><table class="table table-sm">
+        <thead><tr><th>CPL / Sub-CPMK</th><th>Rata-rata</th><th>Terendah</th><th>Median</th><th>Tertinggi</th><th>Mahasiswa tercapai</th></tr></thead>
+        <tbody>
+          {% for g in grup %}
+          <tr class="bg-base-200 font-semibold"><td>{{ g.cpl }}</td>
+            {% if g.st %}
+              <td>{{ g.st.rata|floatformat:2 }}</td><td>{{ g.st.min|floatformat:2 }}</td><td>{{ g.st.median|floatformat:2 }}</td><td>{{ g.st.maks|floatformat:2 }}</td>
+              <td><div class="flex items-center gap-2"><progress class="progress progress-primary w-28" value="{{ g.st.persen_int }}" max="100"></progress><span>{{ g.st.persen_int }}%</span></div><div class="text-xs font-normal opacity-70">{{ g.st.lulus }} dari {{ g.st.peserta }}</div></td>
+            {% else %}
+              <td colspan="5">{% if g.subs %}<span class="opacity-70 font-normal">Belum ada nilai.</span>{% else %}<span class="badge badge-warning">Belum ada Sub-CPMK yang mendukung CPL ini</span>{% endif %}</td>
+            {% endif %}
+          </tr>
+          {% for label, st in g.subs %}
+          <tr><td class="pl-8">{{ label }}</td>
+            {% if st %}
+              <td>{{ st.rata|floatformat:2 }}</td><td>{{ st.min|floatformat:2 }}</td><td>{{ st.median|floatformat:2 }}</td><td>{{ st.maks|floatformat:2 }}</td>
+              <td><div class="flex items-center gap-2"><progress class="progress progress-primary w-28" value="{{ st.persen_int }}" max="100"></progress><span>{{ st.persen_int }}%</span></div><div class="text-xs opacity-70">{{ st.lulus }} dari {{ st.peserta }}</div></td>
+            {% else %}<td colspan="5" class="opacity-70">–</td>{% endif %}
+          </tr>
+          {% endfor %}
+          {% empty %}<tr><td colspan="6" class="opacity-70">Mata kuliah ini belum punya CPL rencana.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    {% endif %}
+  {% endif %}
+</div></div>
+{% endblock %}

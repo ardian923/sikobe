@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block judul %}SIKOBE{% endblock %}</title>
+  <!-- Demo: Tailwind dan DaisyUI lewat CDN. Untuk produksi, pasang build Tailwind sendiri. -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+<style>
+    /* Satu keluarga huruf untuk isi, judul, menu dan kontrol. */
+    html, body, button, input, select, textarea { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    h1, h2, h3, h4, h5, h6, .font-bold, .font-extrabold, .font-black { font-weight: 600 !important; }
+    .btn, .navbar a { font-weight: 600; }
+  </style>
+</head>
+<body class="bg-base-200 min-h-screen" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <div class="navbar bg-base-100 shadow">
+    <a class="btn btn-ghost text-xl text-teal-700" href="{% url 'obe:index' %}">SIKOBE</a>
+    <a class="btn btn-ghost" href="{% url 'obe:index' %}">Kurikulum &amp; CPL</a>
+    <a class="btn btn-ghost" href="{% url 'admin:index' %}">Admin</a>
+    {% if user.is_authenticated %}<a class="btn btn-ghost" href="{% url 'obe:ai_settings' %}">Pengaturan AI <span class="badge badge-outline">{% if user.ai_configuration.encrypted_api_key %}API Key tersimpan{% else %}API Key belum tersimpan{% endif %}</span></a>{% endif %}
+  </div>
+  <main class="max-w-6xl mx-auto p-6">
+    {% for m in messages %}
+      <div class="alert {% if m.tags == 'error' %}alert-error{% elif m.tags == 'warning' %}alert-warning{% else %}alert-success{% endif %} mb-3">{{ m }}</div>
+    {% endfor %}
+    {% block isi %}{% endblock %}
+  </main>
+</body>
+</html>

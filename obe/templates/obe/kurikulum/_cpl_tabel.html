@@ -1,0 +1,20 @@
+<div id="tabel" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if galat %}<div class="alert alert-warning my-2">{{ galat }}</div>{% endif %}
+  <div class="overflow-x-auto">
+    <table class="table">
+      <thead><tr><th>Kode</th><th>SDGs</th><th>Deskripsi</th><th>Direncanakan di</th><th>Aksi</th></tr></thead>
+      <tbody>
+        {% for c in daftar %}
+        <tr>
+          <td class="font-semibold">{{ c.kode }}</td><td>{{ c.sdgs.kode|default:"–" }}</td><td>{{ c.deskripsi }}</td><td>{{ c.jml_mk }} MK</td>
+          <td class="whitespace-nowrap">
+            <button class="btn btn-sm" hx-get="{% url 'obe:cpl_ubah' c.pk %}" hx-target="#form-area" hx-swap="outerHTML">Ubah</button>
+            <button class="btn btn-sm btn-outline btn-error" hx-post="{% url 'obe:cpl_hapus' c.pk %}"
+                    hx-target="#tabel" hx-swap="outerHTML" hx-confirm="Hapus {{ c.kode }}?">Hapus</button>
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="5" class="opacity-70">Belum ada CPL.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

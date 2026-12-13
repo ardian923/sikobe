@@ -1,0 +1,23 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<div class="card bg-base-100 shadow"><div class="card-body">
+  <h2 class="card-title">Pratinjau unggahan · Kelas {{ kelas.nama_kelas }} · {{ kelas.periode }}</h2>
+  <div class="flex flex-wrap gap-2">
+    <span class="badge badge-success">{{ baris|length }} mahasiswa terbaca · 0 galat</span>
+    {% if jml_baru %}<span class="badge badge-info">{{ jml_baru }} mahasiswa baru akan dibuat</span>{% endif %}
+    {% if jml_kosong %}<span class="badge badge-warning">{{ jml_kosong }} sel kosong dianggap 0 (nilai lama untuk sel itu dihapus)</span>{% endif %}
+  </div>
+  {% if peringatan %}
+    <details class="text-sm"><summary class="cursor-pointer">Rincian peringatan</summary>
+      <ul class="list-disc ml-5">{% for p in peringatan %}<li>{{ p }}</li>{% endfor %}</ul></details>
+  {% endif %}
+  <div class="overflow-x-auto max-h-96"><table class="table table-sm">
+    <thead><tr><th>NIM</th><th>Nama</th><th>Angkatan</th><th>Status</th><th>Sel kosong</th></tr></thead>
+    <tbody>{% for b in baris %}<tr><td>{{ b.nim }}</td><td>{{ b.nama }}</td><td>{{ b.angkatan|default_if_none:"–" }}</td><td>{{ b.status }}</td><td>{{ b.kosong }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="flex gap-2">
+    <form method="post" action="{% url 'obe:kelas_simpan' kelas.pk %}">{% csrf_token %}<button class="btn btn-primary">Simpan nilai</button></form>
+    <form method="post" action="{% url 'obe:kelas_batal' kelas.pk %}">{% csrf_token %}<button class="btn">Batal</button></form>
+  </div>
+</div></div>
+{% endblock %}

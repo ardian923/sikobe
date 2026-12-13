@@ -1,0 +1,24 @@
+{% extends "obe/rps/base.html" %}
+{% block tab %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-5 bg-base-100 rounded-box shadow p-5">
+  <form method="get" class="space-y-4">
+    <h2 class="font-bold">Pengaturan dokumen</h2>
+    <fieldset><legend class="text-sm">Jenis ujian</legend><div class="join">
+      <label class="btn btn-sm join-item"><input type="radio" name="jenis" value="uts" {% if jenis == 'uts' %}checked{% endif %} onchange="this.form.requestSubmit()"> UTS</label>
+      <label class="btn btn-sm join-item"><input type="radio" name="jenis" value="uas" {% if jenis == 'uas' %}checked{% endif %} onchange="this.form.requestSubmit()"> UAS</label>
+    </div></fieldset>
+    <label class="form-control"><span>Periode</span><input class="input input-bordered input-sm" name="periode" value="{{ periode }}" list="daftar-periode" placeholder="Contoh: 20232"><datalist id="daftar-periode">{% for p in periode_daftar %}<option value="{{ p }}">{% endfor %}</datalist></label>
+    <label class="form-control"><span>Jumlah soal per Sub-CPMK</span><input class="input input-bordered input-sm w-24" type="number" name="jumlah" min="1" max="50" value="{{ jumlah }}" required></label>
+    <p class="text-sm opacity-70">Sub-CPMK diambil dari matriks: jenis {{ jenis|upper }} yang persentasenya lebih dari 0. Bobot berdasarkan pertemuan.</p>
+    <div class="flex gap-2 flex-wrap"><button class="btn btn-outline btn-sm" type="submit">Perbarui pratinjau</button><button class="btn btn-primary btn-sm" name="unduh" value="1" {% if total is None %}disabled{% endif %}>Unduh .docx</button></div>
+    {% if total is None %}<div class="alert alert-warning">Petakan pertemuan ke Sub-CPMK terlebih dahulu agar bobot dapat dihitung.</div>{% endif %}
+  </form>
+  <div class="lg:col-span-2 border rounded p-6 font-serif text-sm" aria-label="Pratinjau soal ujian">
+    <div class="text-center border-b-2 pb-2 mb-4"><strong>{% if mk.kurikulum.prodi.nama_fakultas %}{{ mk.kurikulum.prodi.nama_fakultas|upper }}{% else %}FAKULTAS ........................{% endif %}</strong><br>PROGRAM STUDI {{ mk.kurikulum.prodi.nama|upper }}<br><strong>UJIAN {% if jenis == 'uts' %}TENGAH{% else %}AKHIR{% endif %} SEMESTER · PERIODE {{ periode|default:'................' }}</strong></div>
+    <p>Mata kuliah : {{ mk.kode }} {{ mk.nama }} ({{ mk.sks }} SKS)<br>Dosen : ........................................<br>Hari / tanggal : ................................ Waktu: ................</p>
+    <h3 class="font-bold mt-4 mb-2">Sub-CPMK yang diujikan</h3>
+    <div class="overflow-x-auto"><table class="table table-sm table-zebra"><thead><tr><th>Sub-CPMK</th><th>CPL</th><th>Kemampuan yang diujikan</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.label }}</td><td>{{ r.cpl }}</td><td>{{ r.deskripsi }}</td></tr>{% empty %}<tr><td colspan="3">Tidak ada Sub-CPMK dengan persentase ujian lebih dari 0, atau bobot belum tersedia.</td></tr>{% endfor %}</tbody></table></div>
+    <h3 class="font-bold mt-5">Soal</h3>{% for r in rows %}<h4 class="font-bold mt-4">{{ r.label }}</h4>{% for n in nomor_soal %}<div class="mt-4"><strong>Soal {{ n }}</strong><p class="leading-8 opacity-40">........................................................................................<br>........................................................................................<br>........................................................................................</p></div>{% endfor %}{% endfor %}
+  </div>
+</div>
+{% endblock %}

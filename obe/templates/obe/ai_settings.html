@@ -1,0 +1,17 @@
+{% extends "obe/base.html" %}
+{% block judul %}Pengaturan AI — SIKOBE{% endblock %}
+{% block isi %}
+<h1 class="text-2xl font-bold mb-4">Pengaturan AI</h1>
+<p class="mb-4">Konfigurasi ini hanya untuk akun Anda. {% if has_api_key %}API key telah disimpan.{% else %}API key belum disimpan.{% endif %}</p>
+<form method="post" class="space-y-4 max-w-xl">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}
+    <div><label class="label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }} {{ field.errors }} <p>{{ field.help_text }}</p>
+    </div>
+  {% endfor %}
+  <button class="btn btn-primary" type="submit">Simpan</button>
+</form>
+<script>(()=>{const p=document.getElementById('id_provider'),m=document.getElementById('id_model');const valid={openai:['gpt-4o-mini'],gemini:['gemini-2.0-flash'],anthropic:['claude-3-5-haiku-latest'],classai:['deepseek-v4.1-flash','glm-5.3-flash','minimax-m2.7','qwen3.7-plus','claude-sonnet-5.5','claude-sonnet-5','claude-sonnet-4.6']};function sync(){for(const o of m.options)o.hidden=!(valid[p.value]||[]).includes(o.value);if(m.selectedOptions[0] && m.selectedOptions[0].hidden)m.value=(valid[p.value]||[])[0]||''}p.addEventListener('change',sync);sync()})();</script>
+{% endblock %}

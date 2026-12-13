@@ -1,0 +1,23 @@
+{% extends "obe/base.html" %}
+{% block judul %}Mata kuliah {{ kurikulum.nama }}{% endblock %}
+{% block isi %}
+<div class="flex justify-between items-center mb-6">
+  <div><h1 class="text-2xl font-bold">Mata kuliah</h1>
+    <p class="text-sm opacity-70">{{ kurikulum.prodi }} · <a class="link" href="{% url 'obe:kurikulum' kurikulum.pk %}">{{ kurikulum.nama }}</a></p></div>
+</div>
+<div class="card bg-base-100 shadow"><div class="overflow-x-auto">
+  <table class="table">
+    <thead><tr><th>No</th><th>Kode</th><th>Nama mata kuliah</th><th>SKS</th><th>Jenis</th><th>CPL rencana</th><th>Status RPS</th><th>Aksi</th></tr></thead>
+    <tbody>
+      {% for m in daftar %}
+      <tr>
+        <td>{{ forloop.counter }}</td><td class="font-semibold">{{ m.kode }}</td><td>{{ m.nama }}</td><td>{{ m.sks }}</td><td>{{ m.get_jenis_display }}</td>
+        <td>{% for r in m.rencana_cpl.all %}<span class="badge badge-outline mr-1">{{ r.cpl.kode }}</span>{% endfor %}</td>
+        <td>{% if m.jml_sub %}<span class="badge badge-success">{{ m.jml_sub }} Sub-CPMK</span>{% else %}<span class="badge badge-error badge-outline">Belum diisi</span>{% endif %}</td>
+        <td><a class="btn btn-sm btn-primary" href="{% url 'obe:rps' m.pk %}">RPS</a></td>
+      </tr>
+      {% empty %}<tr><td colspan="8" class="opacity-70">Belum ada mata kuliah. Unggah Excel di halaman kurikulum.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{% endblock %}

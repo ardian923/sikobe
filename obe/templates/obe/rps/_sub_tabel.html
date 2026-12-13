@@ -1,0 +1,20 @@
+<div id="tabel" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if galat %}<div class="alert alert-warning my-2">{{ galat }}</div>{% endif %}
+  <div class="overflow-x-auto"><table class="table">
+    <thead><tr><th>Sub-CPMK</th><th>CPMK</th><th>Keterangan</th><th>Mendukung CPL</th><th>Pertemuan</th><th>SKS × pertemuan</th><th>Bobot MK</th><th>Aksi</th></tr></thead>
+    <tbody>
+      {% for b in baris %}
+      <tr><td class="font-semibold">{{ b.obj.kode }}</td><td>{{ b.obj.cpmk.kode }}</td><td>{{ b.obj.deskripsi }}</td>
+        <td><span class="badge badge-outline">{{ b.obj.cpl.kode }}</span></td>
+        <td>{{ b.pertemuan }}</td><td>{{ b.beban }}</td>
+        <td>{% if b.bobot is not None %}{{ b.bobot|floatformat:2 }}%{% else %}–{% endif %}</td>
+        <td class="whitespace-nowrap">
+          <button class="btn btn-sm" hx-get="{% url 'obe:sub_ubah' b.obj.pk %}" hx-target="#form-area" hx-swap="outerHTML">Ubah</button>
+          <button class="btn btn-sm btn-outline btn-error" hx-post="{% url 'obe:sub_hapus' b.obj.pk %}" hx-target="#tabel" hx-swap="outerHTML"
+                  hx-confirm="Hapus {{ b.obj.kode }}?">Hapus</button>
+        </td></tr>
+      {% empty %}<tr><td colspan="8" class="opacity-70">Belum ada Sub-CPMK.</td></tr>{% endfor %}
+      {% if baris %}<tr class="font-semibold"><td colspan="4">Total</td><td>{{ total_pertemuan }}</td><td colspan="3"></td></tr>{% endif %}
+    </tbody>
+  </table></div>
+</div>

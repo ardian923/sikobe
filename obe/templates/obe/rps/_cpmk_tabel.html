@@ -1,0 +1,20 @@
+<div id="tabel" {% if oob %}hx-swap-oob="true"{% endif %}>
+  {% if galat %}<div class="alert alert-warning my-2">{{ galat }}</div>{% endif %}
+  <div class="overflow-x-auto"><table class="table">
+    <thead><tr><th>Kode</th><th>Keterangan</th><th>CPL pendukung</th><th>Pertemuan</th><th>Bobot MK</th><th>Aksi</th></tr></thead>
+    <tbody>
+      {% for b in baris %}
+      <tr><td class="font-semibold">{{ b.obj.kode }}</td><td>{{ b.obj.deskripsi }}</td>
+        <td>{% if b.obj.cpl %}<span class="badge badge-outline">{{ b.obj.cpl.kode }}</span>{% else %}<span class="text-warning">Perlu memilih CPL</span>{% endif %}{% if b.konflik %}<div class="text-warning">Konflik CPL Sub-CPMK; ubah dan simpan CPMK untuk menyelaraskan.</div>{% endif %}</td>
+        <td>{{ b.pertemuan }}</td>
+        <td>{% if b.bobot is not None %}{{ b.bobot|floatformat:2 }}%{% else %}–{% endif %}</td>
+        <td class="whitespace-nowrap">
+          <button class="btn btn-sm" hx-get="{% url 'obe:cpmk_ubah' b.obj.pk %}" hx-target="#form-area" hx-swap="outerHTML">Ubah</button>
+          <button class="btn btn-sm btn-outline btn-error" hx-post="{% url 'obe:cpmk_hapus' b.obj.pk %}" hx-target="#tabel" hx-swap="outerHTML"
+                  hx-confirm="Hapus {{ b.obj.kode }}? Sub-CPMK dan asesmen di bawahnya ikut terhapus.">Hapus</button>
+        </td></tr>
+      {% empty %}<tr><td colspan="6" class="opacity-70">Belum ada CPMK.</td></tr>{% endfor %}
+      {% if baris %}<tr class="font-semibold"><td colspan="3">Total</td><td>{{ total_pertemuan }}</td><td colspan="2"></td></tr>{% endif %}
+    </tbody>
+  </table></div>
+</div>
