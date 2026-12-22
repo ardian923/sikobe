@@ -1,3 +1,4 @@
+from obe.models import Periode, RPS
 from collections import defaultdict
 from decimal import Decimal as D
 from unittest.mock import patch
@@ -48,18 +49,25 @@ class CapaianKelompokBatchTests(TestCase):
         for c, mk in [(c1, mk1), (c1, mk2), (c1, mk3), (c2, mk1)]:
             RencanaCPLMK.objects.create(cpl=c, mata_kuliah=mk)
         def sub(mk, cpl, kode, pertemuan):
-            cp = CPMK.objects.create(mata_kuliah=mk, cpl=cpl, kode=kode, deskripsi='')
+            rps, _ = RPS.objects.get_or_create(mata_kuliah=mk, periode=Periode.objects.get_or_create(kurikulum=mk.kurikulum, kode="20241")[0])
+            cp = CPMK.objects.create(rps=rps, cpl=cpl, kode=kode, deskripsi='')
             s = SubCPMK.objects.create(cpmk=cp, cpl=cpl, kode=kode, deskripsi='')
             for nomor in pertemuan:
-                Pertemuan.objects.create(mata_kuliah=mk, sub_cpmk=s, nomor=nomor)
+                Pertemuan.objects.create(rps=rps, sub_cpmk=s, nomor=nomor)
             return Asesmen.objects.create(sub_cpmk=s, jenis='tugas', persen_dalam_sub=100)
         a1 = sub(mk1, c1, 'A', [1, 2])
         sub(mk1, c2, 'B', [])  # dukungan tanpa pertemuan -> tidak tersedia
         a2 = sub(mk2, c1, 'C', [1])
         def daftar(m, mk, periode, nama, asesmen=None, skor=None):
-            kelas, _ = Kelas.objects.get_or_create(mata_kuliah=mk, periode=periode, nama_kelas=nama)
+            periode_obj, _ = Periode.objects.get_or_create(kurikulum=mk.kurikulum, kode=periode)
+            rps, dibuat = RPS.objects.get_or_create(mata_kuliah=mk, periode=periode_obj)
+            if dibuat and mk.rps.exclude(pk=rps.pk).exists():
+                from obe.views import _salin_rps
+                _salin_rps(mk.rps.exclude(pk=rps.pk).first(), rps)
+            kelas, _ = Kelas.objects.get_or_create(rps=rps, nama_kelas=nama)
             p = Pendaftaran.objects.create(mahasiswa=m, kelas=kelas)
             if asesmen is not None:
+                asesmen = Asesmen.objects.get(sub_cpmk__cpmk__rps=rps, sub_cpmk__kode=asesmen.sub_cpmk.kode, jenis=asesmen.jenis)
                 Nilai.objects.create(pendaftaran=p, asesmen=asesmen, skor=skor)
         daftar(cls.mahasiswa[0], mk1, '20241', 'A', a1, 95)
         daftar(cls.mahasiswa[0], mk1, '20242', 'A', a1, 60)

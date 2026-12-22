@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 
 from . import forms
 from .models import (AIConfiguration, CPL, CPMK, Asesmen, JenisAsesmen, Kelas, Kurikulum, Mahasiswa, MataKuliah, Nilai,
-                     Pendaftaran, Pertemuan, PertemuanAsesmen, Prodi, RencanaCPLMK, SubCPMK)
+                     Pendaftaran, Pertemuan, PertemuanAsesmen, Periode, Prodi, RPS, RencanaCPLMK, SubCPMK)
 from .services import bobot, excel, excel_nilai, grafik, hitung, matriks, mbz, rps, rps_docx, portofolio, soal_ujian
 from .services.angkatan import tahun_angkatan
 
@@ -98,7 +98,7 @@ def cpl_hapus(request, pk):
 def mk_daftar(request, pk):
     k = get_object_or_404(Kurikulum.objects.select_related("prodi"), pk=pk)
     daftar = (k.mata_kuliah.prefetch_related("rencana_cpl__cpl")
-              .annotate(jml_sub=Count("cpmk__sub_cpmk", distinct=True)).order_by("kode"))
+              .annotate(jml_sub=Count("rps__cpmk__sub_cpmk", distinct=True)).order_by("kode"))
     return render(request, "obe/kurikulum/mk_daftar.html", {"kurikulum": k, "daftar": daftar})
 
 
@@ -136,8 +136,8 @@ def mk_unggah(request, pk):
             for kode in b["cpl"] - set(ada):
                 RencanaCPLMK.objects.create(cpl=cpl_by_kode[kode], mata_kuliah=mk)
             for kode in set(ada) - b["cpl"]:
-                if (CPMK.objects.filter(mata_kuliah=mk, cpl=ada[kode].cpl).exists() or
-                        SubCPMK.objects.filter(cpmk__mata_kuliah=mk, cpl=ada[kode].cpl).exists()):
+                if (CPMK.objects.filter(rps__mata_kuliah=mk, cpl=ada[kode].cpl).exists() or
+                        SubCPMK.objects.filter(cpmk__rps__mata_kuliah=mk, cpl=ada[kode].cpl).exists()):
                     ditahan.append(f"{mk.kode}: {kode}")  # rencana masih dipakai
                 else:
                     ada[kode].delete()
@@ -146,6 +146,74 @@ def mk_unggah(request, pk):
         messages.warning(request, "Rencana CPL dipertahankan karena masih dipakai CPMK atau Sub-CPMK: " + ", ".join(ditahan) + ".")
     return balik
 
+
+def periode_daftar(request, pk):
+    kurikulum = get_object_or_404(Kurikulum, pk=pk)
+    form = forms.PeriodeForm(request.POST or None, instance=Periode(kurikulum=kurikulum))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("obe:periode_daftar", pk=pk)
+    return render(request, "obe/kurikulum/periode.html", {"kurikulum": kurikulum, "form": form, "daftar": kurikulum.periode.all()})
+
+
+def rps_daftar(request, pk):
+    mk = _mk(pk)
+    form = forms.RPSForm(request.POST or None, mk=mk, instance=RPS(mata_kuliah=mk))
+    if request.method == "POST" and form.is_valid():
+        tujuan = form.save(commit=False)
+        sumber_id = request.POST.get("sumber", "")
+        sumber = get_object_or_404(RPS, pk=sumber_id, mata_kuliah=mk) if sumber_id and sumber_id.isdigit() else None
+        if sumber_id and sumber is None:
+            return HttpResponse("RPS sumber tidak valid.", status=400)
+        with transaction.atomic():
+            if sumber:
+                tujuan.deskripsi = sumber.deskripsi
+            tujuan.save()
+            if sumber:
+                _salin_rps(sumber, tujuan)
+        return redirect(reverse("obe:rps_cpl", args=[mk.pk]) + f"?rps={tujuan.pk}")
+    return render(request, "obe/rps/daftar.html", {"mk": mk, "form": form, "daftar": mk.rps.select_related("periode").order_by("-periode__kode")})
+
+
+def _salin_rps(sumber, tujuan):
+    """Salin rencana tanpa kelas, pendaftaran, atau nilai; panggil dalam transaksi."""
+    sub_baru, asesmen_baru = {}, {}
+    for c in sumber.cpmk.prefetch_related("sub_cpmk__asesmen"):
+        c_baru = CPMK.objects.create(rps=tujuan, cpl=c.cpl, kode=c.kode, deskripsi=c.deskripsi)
+        for sub in c.sub_cpmk.all():
+            baru = SubCPMK.objects.create(cpmk=c_baru, cpl=sub.cpl, kode=sub.kode, deskripsi=sub.deskripsi)
+            sub_baru[sub.pk] = baru
+            for a in sub.asesmen.all():
+                asesmen_baru[a.pk] = Asesmen.objects.create(sub_cpmk=baru, jenis=a.jenis, persen_dalam_sub=a.persen_dalam_sub)
+    for pertemuan in sumber.pertemuan.prefetch_related("tanda_asesmen"):
+        baru = Pertemuan.objects.create(rps=tujuan, nomor=pertemuan.nomor, materi=pertemuan.materi,
+            indikator=pertemuan.indikator, kriteria_teknik=pertemuan.kriteria_teknik,
+            metode_luring=pertemuan.metode_luring, aktivitas_daring=pertemuan.aktivitas_daring,
+            sub_cpmk=sub_baru.get(pertemuan.sub_cpmk_id))
+        for tanda in pertemuan.tanda_asesmen.all():
+            if tanda.asesmen_id in asesmen_baru:
+                PertemuanAsesmen.objects.create(pertemuan=baru, asesmen=asesmen_baru[tanda.asesmen_id])
+
+
+def _pilih_rps(request, mk):
+    pk = request.GET.get("rps") or request.POST.get("rps") or request.session.get(f"rps_{mk.pk}")
+    if pk:
+        if not str(pk).isdigit():
+            raise Http404("RPS tidak valid.")
+        pilihan = get_object_or_404(RPS.objects.select_related("periode"), pk=pk, mata_kuliah=mk)
+    else:
+        pilihan = mk.rps.select_related("periode").order_by("-periode__kode").first()
+        if not pilihan:
+            return None
+    request.session[f"rps_{mk.pk}"] = pilihan.pk
+    return pilihan
+
+
+def _pilihan_wajib(request, mk):
+    pilihan = _pilih_rps(request, mk)
+    if pilihan is None:
+        raise Http404("Belum ada RPS. Buat RPS pada daftar mata kuliah.")
+    return pilihan
 
 # ================================================================ RPS (tab)
 TAB = [("cpl", "CPL MK", "obe:rps_cpl"), ("cpmk", "CPMK", "obe:rps_cpmk"), ("sub", "Sub-CPMK", "obe:rps_sub"),
@@ -156,13 +224,17 @@ SEGERA = []
 
 
 def _rps(request, mk, aktif, template, ctx):
-    ctx.update({"mk": mk, "aktif": aktif, "segera": SEGERA,
-                "tabs": [(k, nama, reverse(u, args=[mk.pk]) if u else None) for k, nama, u in TAB]})
+    pilihan = ctx.get("kelas").rps if ctx.get("kelas") else _pilih_rps(request, mk)
+    if pilihan:
+        request.session[f"rps_{mk.pk}"] = pilihan.pk
+    ctx.update({"mk": mk, "rps_terpilih": pilihan, "aktif": aktif, "segera": SEGERA,
+                "tabs": [(k, nama, reverse(u, args=[mk.pk]) + f"?rps={pilihan.pk}" if u and pilihan else None) for k, nama, u in TAB]})
     return render(request, template, ctx)
 
 
-def _bobot(mk):
-    subs, objek = hitung.muat_sub(mk)
+def _bobot(pilihan):
+    mk = pilihan.mata_kuliah
+    subs, objek = hitung.muat_sub(pilihan)
     try:
         return subs, objek, bobot.bobot_sub_terhadap_mk(subs, mk.sks), bobot.bobot_cpmk_terhadap_mk(subs, mk.sks)
     except ValueError:  # belum ada pertemuan: bobot belum bisa dihitung
@@ -175,26 +247,30 @@ def _mk(pk):
 
 def rps_cpl(request, pk):
     mk = _mk(pk)
+    pilihan = _pilih_rps(request, mk)
+    if pilihan is None:
+        return redirect("obe:rps_daftar", pk=mk.pk)
     if request.method == "POST":
-        form = forms.DeskripsiMKForm(request.POST, instance=mk)
+        form = forms.DeskripsiMKForm(request.POST, instance=pilihan)
         if form.is_valid():
             form.save()
             messages.success(request, "Deskripsi mata kuliah disimpan.")
-            return redirect("obe:rps_cpl", pk=mk.pk)
+            return redirect(reverse("obe:rps_cpl", args=[mk.pk]) + f"?rps={pilihan.pk}")
     else:
-        form = forms.DeskripsiMKForm(instance=mk)
+        form = forms.DeskripsiMKForm(instance=pilihan)
     subs = defaultdict(list)
-    for s in SubCPMK.objects.filter(cpmk__mata_kuliah=mk).annotate(n=Count("pertemuan")).order_by("kode"):
+    for s in SubCPMK.objects.filter(cpmk__rps=pilihan).annotate(n=Count("pertemuan")).order_by("kode"):
         subs[s.cpl_id].append(s)
     baris = [{"cpl": r.cpl, "subs": subs[r.cpl_id], "pertemuan": sum(s.n for s in subs[r.cpl_id])}
              for r in mk.rencana_cpl.select_related("cpl").order_by("cpl__kode")]
     return _rps(request, mk, "cpl", "obe/rps/cpl.html", {"baris": baris, "form": form})
 
 
-def _cpmk_ctx(mk, oob=False, galat=None):
-    subs, _, _, bc = _bobot(mk)
+def _cpmk_ctx(pilihan, oob=False, galat=None):
+    mk = pilihan.mata_kuliah
+    subs, _, _, bc = _bobot(pilihan)
     baris = []
-    for c in mk.cpmk.select_related("cpl").order_by("kode"):
+    for c in pilihan.cpmk.select_related("cpl").order_by("kode"):
         ss = [s for s in subs if s.cpmk == c.kode]
         baris.append({"obj": c, "konflik": c.sub_cpmk.exclude(cpl_id=c.cpl_id).exists() if c.cpl_id else c.sub_cpmk.exists(), "jml_sub": len(ss),
                       "pertemuan": sum(s.pertemuan for s in ss), "bobot": bc.get(c.kode) if bc else None})
@@ -202,64 +278,74 @@ def _cpmk_ctx(mk, oob=False, galat=None):
 
 
 def rps_cpmk(request, pk):
-    from .ai_views import tersedia
     mk = _mk(pk)
-    ctx = _cpmk_ctx(mk)
-    ctx["ai_rencana_kosong"] = tersedia(mk)
+    pilihan = _pilihan_wajib(request, mk)
+    ctx = _cpmk_ctx(pilihan)
+    from .ai_views import tersedia
+    ctx["ai_rencana_kosong"] = tersedia(pilihan)
+    ctx["ai_login"] = request.user.is_authenticated
+    ctx["ai_key"] = (request.user.is_authenticated and
+                     AIConfiguration.objects.filter(user=request.user).exclude(encrypted_api_key="").exists())
     return _rps(request, mk, "cpmk", "obe/rps/cpmk.html", ctx)
 
 
 def cpmk_form(request, pk=None, mk_id=None):
     if pk:
         obj = get_object_or_404(CPMK, pk=pk)
-        mk, action, judul = obj.mata_kuliah, reverse("obe:cpmk_ubah", args=[pk]), "Ubah CPMK"
+        pilihan = obj.rps
+        mk, action, judul = pilihan.mata_kuliah, reverse("obe:cpmk_ubah", args=[pk]), "Ubah CPMK"
     else:
         mk = get_object_or_404(MataKuliah, pk=mk_id)
-        obj, action, judul = CPMK(mata_kuliah=mk), reverse("obe:cpmk_tambah", args=[mk.pk]), "Tambah CPMK"
+        pilihan = _pilihan_wajib(request, mk)
+        obj, action, judul = CPMK(rps=pilihan), reverse("obe:cpmk_tambah", args=[mk.pk]) + f"?rps={pilihan.pk}", "Tambah CPMK"
     form = forms.CPMKForm(request.POST or None, instance=obj)
     return _htmx_form(request, form, action, judul,
-                      lambda: render_to_string("obe/rps/_cpmk_tabel.html", _cpmk_ctx(mk, oob=True), request))
+                      lambda: render_to_string("obe/rps/_cpmk_tabel.html", _cpmk_ctx(pilihan, oob=True), request))
 
 
 @require_POST
 def cpmk_hapus(request, pk):
     c = get_object_or_404(CPMK, pk=pk)
-    mk = c.mata_kuliah
+    pilihan = c.rps
     c.delete()  # Sub-CPMK dan asesmen di bawahnya ikut terhapus
-    return render(request, "obe/rps/_cpmk_tabel.html", _cpmk_ctx(mk))
+    return render(request, "obe/rps/_cpmk_tabel.html", _cpmk_ctx(pilihan))
 
 
-def _sub_ctx(mk, oob=False, galat=None):
-    subs, objek, bs, _ = _bobot(mk)
+def _sub_ctx(pilihan, oob=False, galat=None):
+    mk = pilihan.mata_kuliah
+    subs, objek, bs, _ = _bobot(pilihan)
     baris = [{"obj": objek[s.kode], "pertemuan": s.pertemuan, "beban": mk.sks * s.pertemuan,
               "bobot": bs.get(s.kode) if bs else None} for s in subs]
     return {"mk": mk, "baris": baris, "total_pertemuan": sum(s.pertemuan for s in subs), "oob": oob,
-            "galat": galat, "ada_cpmk": mk.cpmk.exists(), "ada_rencana": mk.rencana_cpl.exists()}
+            "galat": galat, "ada_cpmk": pilihan.cpmk.exists(), "ada_rencana": mk.rencana_cpl.exists()}
 
 
 def rps_sub(request, pk):
     mk = _mk(pk)
-    return _rps(request, mk, "sub", "obe/rps/sub.html", _sub_ctx(mk))
+    return _rps(request, mk, "sub", "obe/rps/sub.html", _sub_ctx(_pilihan_wajib(request, mk)))
 
 
 def sub_form(request, pk=None, mk_id=None):
     if pk:
-        obj = get_object_or_404(SubCPMK.objects.select_related("cpmk__mata_kuliah"), pk=pk)
-        mk, action, judul = obj.cpmk.mata_kuliah, reverse("obe:sub_ubah", args=[pk]), "Ubah Sub-CPMK"
+        obj = get_object_or_404(SubCPMK.objects.select_related("cpmk__rps__mata_kuliah"), pk=pk)
+        mk, action, judul = obj.cpmk.rps.mata_kuliah, reverse("obe:sub_ubah", args=[pk]), "Ubah Sub-CPMK"
     else:
         mk = get_object_or_404(MataKuliah, pk=mk_id)
         obj, action, judul = SubCPMK(), reverse("obe:sub_tambah", args=[mk.pk]), "Tambah Sub-CPMK"
-    form = forms.SubCPMKForm(request.POST or None, instance=obj, mk=mk)
+    pilihan = obj.cpmk.rps if pk else _pilihan_wajib(request, mk)
+    if not pk:
+        action += f"?rps={pilihan.pk}"
+    form = forms.SubCPMKForm(request.POST or None, instance=obj, rps=pilihan)
     return _htmx_form(request, form, action, judul,
-                      lambda: render_to_string("obe/rps/_sub_tabel.html", _sub_ctx(mk, oob=True), request))
+                      lambda: render_to_string("obe/rps/_sub_tabel.html", _sub_ctx(pilihan, oob=True), request))
 
 
 @require_POST
 def sub_hapus(request, pk):
-    s = get_object_or_404(SubCPMK.objects.select_related("cpmk__mata_kuliah"), pk=pk)
-    mk = s.cpmk.mata_kuliah
+    s = get_object_or_404(SubCPMK.objects.select_related("cpmk__rps__mata_kuliah"), pk=pk)
+    mk = s.cpmk.rps.mata_kuliah
     s.delete()  # pertemuan yang terpetakan menjadi 'belum dipetakan'
-    return render(request, "obe/rps/_sub_tabel.html", _sub_ctx(mk))
+    return render(request, "obe/rps/_sub_tabel.html", _sub_ctx(s.cpmk.rps))
 
 
 # ======================================================== Komponen Penilaian
@@ -271,8 +357,8 @@ def _fmt(d):
     return "" if d == 0 else format(d.normalize(), "f")
 
 
-def _penilaian_ctx(mk, isian=None, galat=None):
-    subs, objek, bs, _ = _bobot(mk)
+def _penilaian_ctx(pilihan, isian=None, galat=None):
+    subs, objek, bs, _ = _bobot(pilihan)
     awal = {s.kode: {a.jenis: a.persen_dalam_sub for a in objek[s.kode].asesmen.all()} for s in subs}
     baris = []
     for jenis, label in JenisAsesmen.choices:
@@ -315,25 +401,26 @@ def _simpan_matriks(objek, bersih):
 
 def rps_penilaian(request, pk):
     mk = _mk(pk)
+    pilihan = _pilihan_wajib(request, mk)
     if request.method == "POST":
-        _, objek = hitung.muat_sub(mk)
+        _, objek = hitung.muat_sub(pilihan)
         bersih, galat = matriks.baca_matriks(request.POST, list(objek))
         if not galat:
             blok = _simpan_matriks(objek, bersih)
             if not blok:
                 messages.success(request, "Rencana asesmen disimpan.")
-                return redirect("obe:rps_penilaian", pk=mk.pk)
+                return redirect(reverse("obe:rps_penilaian", args=[mk.pk]) + f"?rps={pilihan.pk}")
             for b in blok:
                 messages.error(request, b)
-        ctx = _penilaian_ctx(mk, isian=request.POST, galat=galat)
+        ctx = _penilaian_ctx(pilihan, isian=request.POST, galat=galat)
         return _rps(request, mk, "penilaian", "obe/rps/penilaian.html", ctx)
-    return _rps(request, mk, "penilaian", "obe/rps/penilaian.html", _penilaian_ctx(mk))
+    return _rps(request, mk, "penilaian", "obe/rps/penilaian.html", _penilaian_ctx(pilihan))
 
 
 # ================================================================ Pertemuan
-def _pastikan_pertemuan(mk, jumlah=16):
-    if not mk.pertemuan.exists():
-        Pertemuan.objects.bulk_create([Pertemuan(mata_kuliah=mk, nomor=n) for n in range(1, jumlah + 1)])
+def _pastikan_pertemuan(pilihan, jumlah=16):
+    if not pilihan.pertemuan.exists():
+        Pertemuan.objects.bulk_create([Pertemuan(rps=pilihan, nomor=n) for n in range(1, jumlah + 1)])
 
 
 def _baris_data(p, objek, tanda):
@@ -344,23 +431,24 @@ def _baris_data(p, objek, tanda):
                     for j, _ in JenisAsesmen.choices]}
 
 
-def _tanda(mk, **filter_tambahan):
+def _tanda(pilihan, **filter_tambahan):
     tanda = defaultdict(set)
-    for t in PertemuanAsesmen.objects.filter(pertemuan__mata_kuliah=mk, **filter_tambahan).select_related("asesmen"):
+    for t in PertemuanAsesmen.objects.filter(pertemuan__rps=pilihan, **filter_tambahan).select_related("asesmen"):
         tanda[t.pertemuan_id].add(t.asesmen.jenis)
     return tanda
 
 
 def rps_pertemuan(request, pk):
     mk = _mk(pk)
-    _pastikan_pertemuan(mk)
-    subs, objek = hitung.muat_sub(mk)
-    tanda = _tanda(mk)
+    pilihan = _pilihan_wajib(request, mk)
+    _pastikan_pertemuan(pilihan)
+    subs, objek = hitung.muat_sub(pilihan)
+    tanda = _tanda(pilihan)
     ai_login = request.user.is_authenticated
     ai_key = ai_login and AIConfiguration.objects.filter(user=request.user).exclude(encrypted_api_key="").exists()
     ctx = {"ai_login": ai_login, "ai_key": ai_key,
-           "baris": [_baris_data(p, objek, tanda) for p in mk.pertemuan.order_by("nomor")],
-           "pilihan_sub": [objek[s.kode] for s in subs], "jumlah": mk.pertemuan.count(),
+           "baris": [_baris_data(p, objek, tanda) for p in pilihan.pertemuan.order_by("nomor")],
+           "pilihan_sub": [objek[s.kode] for s in subs], "jumlah": pilihan.pertemuan.count(),
            "jenis_pendek": ["Aktif", "Proyek", "Tugas", "Kuis", "UTS", "UAS"]}
     return _rps(request, mk, "pertemuan", "obe/rps/pertemuan.html", ctx)
 
@@ -368,12 +456,18 @@ def rps_pertemuan(request, pk):
 @require_POST
 def pertemuan_simpan(request, pk):
     """Simpan satu baris pertemuan (dipicu HTMX saat nilai berubah) dan kembalikan baris yang diperbarui."""
-    p = get_object_or_404(Pertemuan.objects.select_related("mata_kuliah"), pk=pk)
-    mk = p.mata_kuliah
+    p = get_object_or_404(Pertemuan.objects.select_related("rps__mata_kuliah"), pk=pk)
+    pilihan = p.rps
+    mk = pilihan.mata_kuliah
     p.materi = request.POST.get("materi", "").strip()[:255]
     sub = None
     if request.POST.get("sub"):
-        sub = SubCPMK.objects.filter(pk=request.POST["sub"], cpmk__mata_kuliah=mk).first()
+        sub_id = request.POST["sub"]
+        if not sub_id.isdigit():
+            return HttpResponse("Sub-CPMK tidak valid.", status=400)
+        sub = SubCPMK.objects.filter(pk=sub_id, cpmk__rps=pilihan).first()
+        if sub is None:
+            return HttpResponse("Sub-CPMK tidak berasal dari RPS ini.", status=400)
     berubah = (sub.pk if sub else None) != p.sub_cpmk_id
     p.sub_cpmk = sub
     p.save()
@@ -385,9 +479,9 @@ def pertemuan_simpan(request, pk):
         p.tanda_asesmen.exclude(asesmen__in=diminta).delete()
         for a in diminta:
             PertemuanAsesmen.objects.get_or_create(pertemuan=p, asesmen=a)
-    subs, objek = hitung.muat_sub(mk)
+    subs, objek = hitung.muat_sub(pilihan)
     html = render_to_string("obe/rps/_pertemuan_baris.html",
-                            {"b": _baris_data(p, objek, _tanda(mk, pertemuan=p)),
+                            {"b": _baris_data(p, objek, _tanda(pilihan, pertemuan=p)),
                              "pilihan_sub": [objek[s.kode] for s in subs]}, request)
     resp = HttpResponse(html)
     resp["HX-Trigger"] = "pertemuan-diubah"  # memicu pembaruan ringkasan
@@ -396,40 +490,42 @@ def pertemuan_simpan(request, pk):
 
 def pertemuan_ringkasan(request, pk):
     mk = _mk(pk)
-    subs, objek, bs, _ = _bobot(mk)
+    pilihan = _pilihan_wajib(request, mk)
+    subs, objek, bs, _ = _bobot(pilihan)
     return render(request, "obe/rps/_pertemuan_ringkasan.html", {
-        "kendala": rps.masalah_unduh(mk), "mk": mk, "total": mk.pertemuan.count(), "terpetakan": mk.pertemuan.filter(sub_cpmk__isnull=False).count(),
+        "kendala": rps.masalah_unduh(pilihan), "mk": mk, "rps_terpilih": pilihan, "total": pilihan.pertemuan.count(), "terpetakan": pilihan.pertemuan.filter(sub_cpmk__isnull=False).count(),
         "baris": [{"obj": objek[s.kode], "pertemuan": s.pertemuan, "bobot": bs.get(s.kode) if bs else None} for s in subs],
-        "masalah": hitung.masalah_rps(mk)})
+        "masalah": hitung.masalah_rps(pilihan)})
 
 
 @require_POST
 def pertemuan_atur(request, pk):
     mk = _mk(pk)
+    pilihan = _pilihan_wajib(request, mk)
     try:
         n = int(request.POST.get("jumlah", ""))
         if not 1 <= n <= 40:
             raise ValueError
     except ValueError:
         messages.error(request, "Jumlah pertemuan harus angka 1 sampai 40.")
-        return redirect("obe:rps_pertemuan", pk=mk.pk)
-    ada = mk.pertemuan.count()
+        return redirect(reverse("obe:rps_pertemuan", args=[mk.pk]) + f"?rps={pilihan.pk}")
+    ada = pilihan.pertemuan.count()
     if n > ada:
-        Pertemuan.objects.bulk_create([Pertemuan(mata_kuliah=mk, nomor=i) for i in range(ada + 1, n + 1)])
+        Pertemuan.objects.bulk_create([Pertemuan(rps=pilihan, nomor=i) for i in range(ada + 1, n + 1)])
     elif n < ada:
-        mk.pertemuan.filter(nomor__gt=n).delete()
+        pilihan.pertemuan.filter(nomor__gt=n).delete()
         messages.warning(request, f"Pertemuan nomor {n + 1} ke atas dihapus.")
-    return redirect("obe:rps_pertemuan", pk=mk.pk)
+    return redirect(reverse("obe:rps_pertemuan", args=[mk.pk]) + f"?rps={pilihan.pk}")
 
 
 # ============================================================ Kelas dan nilai
 def _kelas(pk):
-    return get_object_or_404(Kelas.objects.select_related("mata_kuliah__kurikulum__prodi"), pk=pk)
+    return get_object_or_404(Kelas.objects.select_related("rps__periode", "rps__mata_kuliah__kurikulum__prodi"), pk=pk)
 
 
-def _kolom_asesmen(mk):
+def _kolom_asesmen(pilihan):
     """Kolom nilai: tiap asesmen pada tiap Sub-CPMK (urutan Sub-CPMK, lalu jenis asesmen)."""
-    subs, objek = hitung.muat_sub(mk)
+    subs, objek = hitung.muat_sub(pilihan)
     urut = {j: i for i, j in enumerate(bobot.JENIS_ASESMEN)}
     kolom, grup = [], []
     for s in subs:
@@ -448,8 +544,8 @@ def _versi(kolom):
 
 
 def _nilai_ctx(kelas):
-    mk = kelas.mata_kuliah
-    subs, objek, kolom, grup = _kolom_asesmen(mk)
+    mk = kelas.rps.mata_kuliah
+    subs, objek, kolom, grup = _kolom_asesmen(kelas.rps)
     daftar = list(Pendaftaran.objects.filter(kelas=kelas).select_related("mahasiswa").order_by("mahasiswa__nim"))
     skor = hitung.skor_per_pendaftaran(p.pk for p in daftar)
     ambang = mk.kurikulum.prodi.ambang_sub_cpmk
@@ -472,26 +568,27 @@ def _nilai_ctx(kelas):
 
 def kelas_daftar(request, pk):
     mk = _mk(pk)
+    pilihan = _pilihan_wajib(request, mk)
     if request.method == "POST":
-        form = forms.KelasForm(request.POST, instance=Kelas(mata_kuliah=mk))
+        form = forms.KelasForm(request.POST, instance=Kelas(rps=pilihan))
         if form.is_valid():
             kelas = form.save()
             messages.success(request, "Kelas dibuat.")
             return redirect("obe:kelas", pk=kelas.pk)
     else:
-        form = forms.KelasForm(instance=Kelas(mata_kuliah=mk), initial={"nama_kelas": "A"})
-    daftar = mk.kelas.annotate(jml=Count("pendaftaran")).order_by("-periode", "nama_kelas")
+        form = forms.KelasForm(instance=Kelas(rps=pilihan), initial={"nama_kelas": "A"})
+    daftar = pilihan.kelas.annotate(jml=Count("pendaftaran")).order_by("nama_kelas")
     return _rps(request, mk, "nilai", "obe/rps/kelas_daftar.html", {"form": form, "daftar": daftar})
 
 
 def kelas_detail(request, pk):
     kelas = _kelas(pk)
-    return _rps(request, kelas.mata_kuliah, "nilai", "obe/rps/kelas_detail.html", _nilai_ctx(kelas))
+    return _rps(request, kelas.rps.mata_kuliah, "nilai", "obe/rps/kelas_detail.html", _nilai_ctx(kelas))
 
 
 def kelas_template(request, pk):
     kelas = _kelas(pk)
-    _, _, kolom, _ = _kolom_asesmen(kelas.mata_kuliah)
+    _, _, kolom, _ = _kolom_asesmen(kelas.rps)
     if not kolom:
         messages.error(request, "Belum ada rencana asesmen. Isi tab Komponen Penilaian dulu.")
         return redirect("obe:kelas", pk=kelas.pk)
@@ -502,19 +599,19 @@ def kelas_template(request, pk):
     isi = excel_nilai.buat_template([k["label"] for k in kolom], [k["asesmen"].pk for k in kolom],
                                     kelas.pk, _versi(kolom), peserta)
     resp = HttpResponse(isi, content_type=EXCEL)
-    resp["Content-Disposition"] = f'attachment; filename="nilai-{kelas.mata_kuliah.kode}-{kelas.periode}-{kelas.nama_kelas}.xlsx"'
+    resp["Content-Disposition"] = f'attachment; filename="nilai-{kelas.rps.mata_kuliah.kode}-{kelas.rps.periode.kode}-{kelas.nama_kelas}.xlsx"'
     return resp
 
 
 @require_POST
 def kelas_unggah(request, pk):
     kelas = _kelas(pk)
-    mk = kelas.mata_kuliah
+    mk = kelas.rps.mata_kuliah
     berkas = request.FILES.get("berkas")
     if not berkas:
         messages.error(request, "Pilih berkas Excel dulu.")
         return redirect("obe:kelas", pk=kelas.pk)
-    _, _, kolom, _ = _kolom_asesmen(mk)
+    _, _, kolom, _ = _kolom_asesmen(kelas.rps)
     versi = _versi(kolom)
     baris, galat, peringatan = excel_nilai.baca_template(
         berkas, kelas.pk, versi, [k["asesmen"].pk for k in kolom], [k["label"] for k in kolom])
@@ -549,7 +646,7 @@ def kelas_pratinjau(request, pk):
     baris = [{"nim": r["nim"], "nama": r["nama"], "angkatan": tahun_angkatan(r["nim"]), "kosong": sum(1 for v in r["skor"].values() if v is None),
               "status": "terdaftar" if r["nim"] in terdaftar else ("baru di kelas" if r["nim"] in ada else "mahasiswa baru")}
              for r in data["baris"]]
-    return _rps(request, kelas.mata_kuliah, "nilai", "obe/rps/kelas_pratinjau.html", {
+    return _rps(request, kelas.rps.mata_kuliah, "nilai", "obe/rps/kelas_pratinjau.html", {
         "kelas": kelas, "baris": baris, "peringatan": data["peringatan"],
         "jml_baru": sum(1 for b in baris if b["status"] == "mahasiswa baru"),
         "jml_kosong": sum(b["kosong"] for b in baris)})
@@ -562,12 +659,12 @@ def kelas_simpan(request, pk):
     if not data:
         messages.warning(request, "Tidak ada unggahan yang menunggu disimpan.")
         return redirect("obe:kelas", pk=kelas.pk)
-    _, _, kolom, _ = _kolom_asesmen(kelas.mata_kuliah)
+    _, _, kolom, _ = _kolom_asesmen(kelas.rps)
     if data["versi"] != _versi(kolom):
         request.session.pop("nilai_pratinjau", None)
         messages.error(request, "Rencana asesmen berubah setelah unggahan. Unduh template terbaru lalu unggah ulang.")
         return redirect("obe:kelas", pk=kelas.pk)
-    prodi = kelas.mata_kuliah.kurikulum.prodi
+    prodi = kelas.rps.mata_kuliah.kurikulum.prodi
     with transaction.atomic():
         for r in data["baris"]:
             m, _ = Mahasiswa.objects.get_or_create(nim=r["nim"], defaults={"nama": r["nama"], "prodi": prodi})
@@ -584,7 +681,9 @@ def kelas_simpan(request, pk):
 
 @require_POST
 def kelas_batal(request, pk):
-    request.session.pop("nilai_pratinjau", None)
+    kelas = _kelas(pk)
+    if _pratinjau(request, kelas):
+        request.session.pop("nilai_pratinjau", None)
     return redirect("obe:kelas", pk=pk)
 
 
@@ -594,12 +693,13 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 def rps_unduh(request, pk):
     """Unduh RPS (Word, landscape). Hanya bila semua pertemuan sudah dipetakan dan bermateri."""
     mk = _mk(pk)
-    kendala = rps.masalah_unduh(mk)
+    pilihan = _pilihan_wajib(request, mk)
+    kendala = rps.masalah_unduh(pilihan)
     if kendala:
         for k in kendala:
             messages.error(request, "RPS belum dapat diunduh, " + k + ".")
-        return redirect("obe:rps_pertemuan", pk=mk.pk)
-    resp = HttpResponse(rps_docx.buat_rps(rps.data_rps(mk)), content_type=DOCX)
+        return redirect(reverse("obe:rps_pertemuan", args=[mk.pk]) + f"?rps={pilihan.pk}")
+    resp = HttpResponse(rps_docx.buat_rps(rps.data_rps(pilihan)), content_type=DOCX)
     resp["Content-Disposition"] = f'attachment; filename="RPS-{get_valid_filename(mk.kode)}.docx"'
     return resp
 
@@ -607,12 +707,13 @@ def rps_unduh(request, pk):
 def eldiru_unduh(request, pk):
     """Unduh kerangka mata kuliah sebagai berkas cadangan Moodle (.mbz) untuk diimpor di Eldiru."""
     mk = _mk(pk)
-    kendala = rps.masalah_unduh(mk)
+    pilihan = _pilihan_wajib(request, mk)
+    kendala = rps.masalah_unduh(pilihan)
     if kendala:
         for k in kendala:
             messages.error(request, "Ekspor belum dapat dilakukan, " + k + ".")
-        return redirect("obe:rps_pertemuan", pk=mk.pk)
-    resp = HttpResponse(mbz.buat_mbz(rps.data_mbz(mk)), content_type="application/gzip")
+        return redirect(reverse("obe:rps_pertemuan", args=[mk.pk]) + f"?rps={pilihan.pk}")
+    resp = HttpResponse(mbz.buat_mbz(rps.data_mbz(pilihan)), content_type="application/gzip")
     resp["Content-Disposition"] = f'attachment; filename="RPS-{get_valid_filename(mk.kode)}.mbz"'
     return resp
 
@@ -634,7 +735,8 @@ def _tampil(st):
 def rps_hasil(request, pk):
     """Tab Hasil pada RPS: capaian satu kelas mata kuliah terhadap CPL dan Sub-CPMK."""
     mk = _mk(pk)
-    daftar = list(mk.kelas.annotate(n=Count("pendaftaran")).order_by("-periode", "nama_kelas"))
+    pilihan = _pilihan_wajib(request, mk)
+    daftar = list(pilihan.kelas.annotate(n=Count("pendaftaran")).order_by("nama_kelas"))
     kelas = next((k for k in daftar if str(k.pk) == request.GET.get("kelas")), daftar[0] if daftar else None)
     ctx = {"daftar": daftar, "kelas": kelas, "ambang": mk.kurikulum.prodi.ambang_cpl}
     if kelas:
@@ -655,6 +757,7 @@ def rps_hasil(request, pk):
 
 def rps_soal(request, pk):
     mk = _mk(pk)
+    pilihan = _pilihan_wajib(request, mk)
     jenis = request.GET.get("jenis", "uts").lower()
     if jenis not in ("uts", "uas"):
         return HttpResponse("Jenis ujian tidak valid.", status=400)
@@ -668,7 +771,7 @@ def rps_soal(request, pk):
     if len(periode) > 30:
         return HttpResponse("Periode terlalu panjang.", status=400)
     try:
-        rows, total = soal_ujian.data_soal(mk, jenis)
+        rows, total = soal_ujian.data_soal(pilihan, jenis)
     except ValueError:
         rows, total = [], None
     if request.GET.get("unduh") == "1":
@@ -680,18 +783,21 @@ def rps_soal(request, pk):
         return response
     return _rps(request, mk, "soal", "obe/rps/soal.html", {
         "jenis": jenis, "jumlah": jumlah, "nomor_soal": range(1, jumlah + 1),
-        "periode": periode, "periode_daftar": mk.kelas.order_by("-periode").values_list("periode", flat=True).distinct(),
+        "periode": periode, "periode_daftar": mk.rps.order_by("-periode__kode").values_list("periode__kode", flat=True).distinct(),
         "rows": rows, "total": total,
     })
 
 def portofolio_unduh(request, pk):
     mk = _mk(pk)
-    kelas = get_object_or_404(Kelas, pk=request.GET.get("kelas"), mata_kuliah=mk)
+    kelas_id = request.GET.get("kelas", "")
+    if not kelas_id.isdigit():
+        raise Http404("Kelas tidak valid.")
+    kelas = get_object_or_404(Kelas, pk=kelas_id, rps__mata_kuliah=mk)
     try:
         isi = portofolio.buat(kelas)
     except ValueError:
         messages.error(request, "Isi tab Pertemuan terlebih dahulu agar portofolio dapat dihitung.")
-        return redirect("obe:rps_hasil", pk=mk.pk)
+        return redirect(reverse("obe:rps_hasil", args=[mk.pk]) + f"?rps={kelas.rps_id}&kelas={kelas.pk}")
     response = HttpResponse(isi, content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     response["Content-Disposition"] = f'attachment; filename="portofolio-{get_valid_filename(mk.kode)}-{kelas.pk}.docx"'
     return response
@@ -705,7 +811,7 @@ def _capaian(request, k, aktif, template, ctx):
 
 
 def _mahasiswa_kurikulum(k):
-    return Mahasiswa.objects.filter(pendaftaran__kelas__mata_kuliah__kurikulum=k).distinct().order_by("nim")
+    return Mahasiswa.objects.filter(pendaftaran__kelas__rps__mata_kuliah__kurikulum=k).distinct().order_by("nim")
 
 
 def capaian_per_mahasiswa(request, pk):
@@ -714,8 +820,8 @@ def capaian_per_mahasiswa(request, pk):
     m = next((x for x in semua if x.nim == request.GET.get("nim")), semua[0] if semua else None)
     ctx = {"semua": semua, "m": m}
     if m:
-        periode = sorted({p.kelas.periode for p in Pendaftaran.objects.filter(
-            mahasiswa=m, kelas__mata_kuliah__kurikulum=k).select_related("kelas")})
+        periode = sorted({p.kelas.rps.periode.kode for p in Pendaftaran.objects.filter(
+            mahasiswa=m, kelas__rps__mata_kuliah__kurikulum=k).select_related("kelas")})
         per_periode = [hitung.capaian_mahasiswa(m, k, p) for p in periode]
         akhir = per_periode[-1]
         seri = {}
@@ -742,8 +848,8 @@ def capaian_diagnosis(request, pk):
 
 def capaian_per_kelas(request, pk):
     k = get_object_or_404(Kurikulum.objects.select_related("prodi"), pk=pk)
-    daftar = (Kelas.objects.filter(mata_kuliah__kurikulum=k).select_related("mata_kuliah")
-              .annotate(n=Count("pendaftaran")).order_by("-periode", "mata_kuliah__kode", "nama_kelas"))
+    daftar = (Kelas.objects.filter(rps__mata_kuliah__kurikulum=k).select_related("rps__mata_kuliah", "rps__periode")
+              .annotate(n=Count("pendaftaran")).order_by("-rps__periode__kode", "rps__mata_kuliah__kode", "nama_kelas"))
     return _capaian(request, k, "kelas", "obe/capaian/kelas.html", {"daftar": daftar})
 
 

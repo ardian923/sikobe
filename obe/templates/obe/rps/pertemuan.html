@@ -1,17 +1,17 @@
 {% extends "obe/rps/base.html" %}
 {% block tab %}
-<div class="card bg-base-100 shadow mb-4"><div class="card-body">
+<div class="card-body">
   <h2 class="font-semibold">Bantuan AI untuk rincian pertemuan</h2>
   <p class="text-sm">Hanya pertemuan yang memiliki materi dan teks Sub-CPMK serta keempat rincian benar-benar kosong yang diproses; rincian berisi spasi dianggap sudah terisi dan tidak akan ditimpa. Rencana asesmen yang dikirim hanya yang persentasenya lebih dari nol. Nama mata kuliah, materi, teks Sub-CPMK, rencana asesmen dan asesmen yang ditandai dikirim ke penyedia AI; tidak ada data mahasiswa yang dikirim. Hasil dapat ditinjau dan disunting sebelum disimpan.</p>
   {% if not ai_login %}<p role="status">Masuk terlebih dahulu untuk menggunakan bantuan AI.</p>
   {% elif not ai_key %}<p role="status">Atur API key Anda di <a class="link" href="{% url 'obe:ai_settings' %}">Pengaturan AI</a> terlebih dahulu.</p>{% endif %}
-  <form method="post" action="{% url 'obe:ai_rps_generate' mk.pk %}">{% csrf_token %}
+  <form method="post" action="{% url 'obe:ai_rps_generate' mk.pk %}?rps={{ rps_terpilih.pk }}">{% csrf_token %}
     <label><input type="checkbox" name="setuju" value="1" required {% if not ai_key %}disabled{% endif %}> Saya setuju data tersebut dikirim ke penyedia AI.</label>
     <button class="btn btn-sm btn-primary" type="submit" {% if not ai_key %}disabled{% endif %}>Buat rincian dengan AI</button>
   </form>
 </div></div>
 <div class="card bg-base-100 shadow mb-4"><div class="card-body">
-  <div id="ringkasan" hx-get="{% url 'obe:pertemuan_ringkasan' mk.pk %}" hx-trigger="load, pertemuan-diubah from:body" hx-swap="innerHTML"></div>
+  <div id="ringkasan" hx-get="{% url 'obe:pertemuan_ringkasan' mk.pk %}?rps={{ rps_terpilih.pk }}" hx-trigger="load, pertemuan-diubah from:body" hx-swap="innerHTML"></div>
 </div></div>
 <details class="card bg-base-100 shadow mb-4" open>
   <summary class="card-body py-3 cursor-pointer font-semibold">Acuan Sub-CPMK (untuk menurunkan pertemuan)</summary>
@@ -28,7 +28,7 @@
 <div class="card bg-base-100 shadow"><div class="card-body">
   <div class="flex justify-between items-center gap-4 flex-wrap">
     <p class="text-sm opacity-70 max-w-2xl">Petakan tiap pertemuan ke Sub-CPMK. CPL dan jumlah pertemuan dihitung otomatis. Kotak centang hanya aktif untuk jenis asesmen yang ada pada rencana asesmen Sub-CPMK itu. Perubahan tersimpan otomatis.</p>
-    <form method="post" action="{% url 'obe:pertemuan_atur' mk.pk %}" class="flex gap-2 items-center">
+    <form method="post" action="{% url 'obe:pertemuan_atur' mk.pk %}?rps={{ rps_terpilih.pk }}" class="flex gap-2 items-center">
       {% csrf_token %}
       <label class="text-sm" for="jumlah">Jumlah pertemuan</label>
       <input id="jumlah" type="number" name="jumlah" value="{{ jumlah }}" min="1" max="40" class="input input-bordered input-sm w-20">

@@ -1,7 +1,0 @@
-# Pengaturan AI pribadi
-
-1. Instal dependensi `pip install -r requirements.txt` dan jalankan `python manage.py migrate`.
-2. Buat kunci Fernet sekali dengan `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'`. Simpan hasilnya dalam secret manager dan berikan sebagai environment variable `OBE_AI_ENCRYPTION_KEY` pada proses aplikasi (dan semua worker), sebelum aplikasi dijalankan. Jangan masukkan kunci ke kode, repository, atau log. Gunakan kunci stabil yang sama untuk semua instance.
-3. Login melalui akun Django (contoh instalasi ini menyediakan `/admin/login/` untuk akun staf), lalu buka `/pengaturan/ai/`. Isi provider, model dan API key; kosongkan API key saat mengubah pengaturan untuk mempertahankannya. Key tidak ditampilkan ulang.
-
-Tanpa kunci yang valid, penyimpanan rahasia ditolak. Simpan cadangan kunci enkripsi secara aman: kehilangan atau menggantinya menyebabkan API key lama tidak bisa dibuka. Rotasi memerlukan proses migrasi terenkripsi terencana; tidak tersedia rotasi otomatis. Jaga database, cadangan dan akses environment tetap terlindungi, gunakan HTTPS dan nonaktifkan DEBUG di produksi. Pengaturan ini menyimpan konfigurasi saja; pemanggilan provider AI harus diintegrasikan terpisah, dengan memakai `configuration.get_api_key(request.user)` setelah autentikasi dan pemeriksaan otorisasi. Jangan mencatat atau mengirimkan key ke browser.

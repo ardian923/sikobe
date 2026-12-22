@@ -9,7 +9,7 @@ from . import bobot, hitung
 
 def data_soal(mk, jenis):
     subs, objek = hitung.muat_sub(mk)
-    bs = bobot.bobot_sub_terhadap_mk(subs, mk.sks)
+    bs = bobot.bobot_sub_terhadap_mk(subs, hitung._rps(mk).mata_kuliah.sks)
     normal = bobot.normalisasi_asesmen(subs, bs)
     rows = []
     for s in subs:

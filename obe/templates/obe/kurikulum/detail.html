@@ -4,6 +4,7 @@
 <div class="flex justify-between items-center mb-6">
   <div><h1 class="text-2xl font-bold">{{ kurikulum.nama }}</h1><p class="text-sm opacity-70">{{ kurikulum.prodi }}</p></div>
   <div class="flex gap-2">
+    <a class="btn btn-outline" href="{% url 'obe:periode_daftar' kurikulum.pk %}">Periode</a>
     <a class="btn btn-outline" href="{% url 'obe:capaian' kurikulum.pk %}">Capaian CPL</a>
     <a class="btn btn-primary" href="{% url 'obe:mk_daftar' kurikulum.pk %}">Daftar mata kuliah</a>
   </div>

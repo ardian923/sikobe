@@ -1,7 +1,7 @@
 {% extends "obe/rps/base.html" %}{% block tab %}
 <div class="card bg-base-100 shadow p-5"><h2 class="font-bold text-lg">Pratinjau rencana hasil AI · {{ mk.nama }}</h2><p>Periksa dan ubah seluruh bagian sebelum menyimpan. Data belum disimpan ke rencana mata kuliah.</p>
 {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
-<form method="post" id="draft-form">{% csrf_token %}<textarea id="draft-json" name="rencana" hidden>{{ text }}</textarea><div id="draft-editor"></div><div class="flex gap-2 mt-4"><button name="batal" value="1" class="btn" formnovalidate>Batalkan</button><button class="btn btn-primary">Simpan hasil</button></div></form>
+<form method="post" id="draft-form">{% csrf_token %}<input type="hidden" name="rps" value="{{ rps.pk }}"><textarea id="draft-json" name="rencana" hidden>{{ text }}</textarea><div id="draft-editor"></div><div class="flex gap-2 mt-4"><button name="batal" value="1" class="btn" formnovalidate>Batalkan</button><button class="btn btn-primary">Simpan hasil</button></div></form>
 <noscript>Pengeditan pratinjau memerlukan JavaScript. Aktifkan JavaScript atau batalkan dan kembali.</noscript></div>
 <script>
 (()=>{const source=document.getElementById('draft-json'), root=document.getElementById('draft-editor');let data;try{data=JSON.parse(source.value)}catch(e){source.hidden=false;return}const make=(tag,text)=>{let n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};function field(parent,label,obj,key){let l=make('label',label+' '), input=make('input');input.className='input input-bordered input-sm w-full';input.value=obj[key]??'';input.addEventListener('input',()=>obj[key]=input.value);l.appendChild(input);parent.appendChild(l)}

@@ -1,3 +1,4 @@
+from obe.models import Periode, RPS
 from django.test import TestCase
 from django.db.migrations.executor import MigrationExecutor
 from django.db import connection
@@ -12,12 +13,13 @@ class PemetaanCPMKTests(TestCase):
         p = Prodi.objects.create(kode='P', nama='Prodi')
         k = Kurikulum.objects.create(prodi=p, tahun_mulai=2023)
         self.mk = MataKuliah.objects.create(kurikulum=k, kode='MK', nama='MK', sks=2)
+        self.rps = RPS.objects.create(mata_kuliah=self.mk, periode=Periode.objects.create(kurikulum=self.mk.kurikulum, kode="20231"), deskripsi="deskripsi")
         self.a = CPL.objects.create(kurikulum=k, kode='A', deskripsi='A')
         self.b = CPL.objects.create(kurikulum=k, kode='B', deskripsi='B')
         self.luar = CPL.objects.create(kurikulum=k, kode='C', deskripsi='C')
         for c in (self.a, self.b):
             RencanaCPLMK.objects.create(cpl=c, mata_kuliah=self.mk)
-        self.cpmk = CPMK.objects.create(mata_kuliah=self.mk, kode='CP', deskripsi='CP', cpl=self.a)
+        self.cpmk = CPMK.objects.create(rps=self.rps, kode='CP', deskripsi='CP', cpl=self.a)
         self.sub = SubCPMK.objects.create(cpmk=self.cpmk, cpl=self.a, kode='S', deskripsi='S')
 
     def test_cpmk_hanya_rencana_dan_sinkron(self):
@@ -30,12 +32,12 @@ class PemetaanCPMKTests(TestCase):
         self.assertEqual(self.sub.cpl_id, self.b.pk)
 
     def test_sub_mengikuti_induk_dan_menolak_induk_tanpa_cpl(self):
-        form = SubCPMKForm({'kode': 'S2', 'deskripsi': 'S2', 'cpmk': self.cpmk.pk, 'cpl': self.b.pk}, mk=self.mk)
+        form = SubCPMKForm({'kode': 'S2', 'deskripsi': 'S2', 'cpmk': self.cpmk.pk, 'cpl': self.b.pk}, rps=self.rps)
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().cpl_id, self.a.pk)
         self.cpmk.cpl = None
         self.cpmk.save()
-        form = SubCPMKForm({'kode': 'S3', 'deskripsi': 'S3', 'cpmk': self.cpmk.pk}, mk=self.mk)
+        form = SubCPMKForm({'kode': 'S3', 'deskripsi': 'S3', 'cpmk': self.cpmk.pk}, rps=self.rps)
         self.assertFalse(form.is_valid())
 
     def test_konflik_terlihat(self):

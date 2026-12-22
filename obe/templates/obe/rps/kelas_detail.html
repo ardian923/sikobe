@@ -1,8 +1,8 @@
 {% extends "obe/rps/base.html" %}
 {% block tab %}
 <div class="flex justify-between items-center mb-3">
-  <div><h2 class="text-xl font-bold">Kelas {{ kelas.nama_kelas }} · periode {{ kelas.periode }}</h2>
-    <a class="link text-sm" href="{% url 'obe:kelas_daftar' mk.pk %}">Semua kelas</a></div>
+  <div><h2 class="text-xl font-bold">Kelas {{ kelas.nama_kelas }} · periode {{ kelas.rps.periode.kode }}</h2>
+    <a class="link text-sm" href="{% url 'obe:kelas_daftar' mk.pk %}?rps={{ kelas.rps_id }}">Semua kelas</a></div>
 </div>
 
 <section class="card bg-base-100 shadow mb-4"><div class="card-body">

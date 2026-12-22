@@ -16,7 +16,7 @@ class TestAlurNilai(Dasar):
         # dua Sub-CPMK, masing-masing asesmen 'tugas' 100% dan 2 pertemuan
         self.mk, self.ases = self.buat_mk("MK", 3, [("CPL-01", 2), ("CPL-02", 2)])
         from obe.models import Kelas
-        self.kelas = Kelas.objects.create(mata_kuliah=self.mk, periode="20232", nama_kelas="A")
+        self.kelas = Kelas.objects.create(rps=self.mk.rps.first(), nama_kelas="A")
 
     def template_terisi(self, baris):
         isi = self.client.get(reverse("obe:kelas_template", args=[self.kelas.pk])).content

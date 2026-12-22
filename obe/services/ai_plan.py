@@ -142,12 +142,12 @@ def validasi_rencana(mata_kuliah, data):
     return {"cpmk": hasil, "pertemuan": normalized_meetings}
 
 
-def _pastikan_kosong(mk):
+def _pastikan_kosong(rps):
     # Bahkan CPMK yang belum lengkap adalah data pengguna dan tidak boleh ditimpa.
-    if CPMK.objects.filter(mata_kuliah=mk).exists() or Nilai.objects.filter(
-            pendaftaran__kelas__mata_kuliah=mk).exists():
+    if CPMK.objects.filter(rps=rps).exists() or Nilai.objects.filter(
+            pendaftaran__kelas__rps=rps).exists():
         _gagal("Mata kuliah sudah memiliki rencana atau nilai; tidak dapat mengganti data.")
-    for meeting in Pertemuan.objects.filter(mata_kuliah=mk).prefetch_related("tanda_asesmen"):
+    for meeting in Pertemuan.objects.filter(rps=rps).prefetch_related("tanda_asesmen"):
         if meeting.sub_cpmk_id is not None or meeting.materi.strip() or meeting.tanda_asesmen.exists():
             _gagal("Pertemuan sudah berisi data; tidak dapat mengganti data.")
 
@@ -159,15 +159,18 @@ def simpan_rencana(mata_kuliah, data):
     nomor default di luar 1–16 ditolak, bukan dihapus.
     """
     with transaction.atomic():
-        mk = MataKuliah.objects.select_for_update().get(pk=mata_kuliah.pk)
-        _pastikan_kosong(mk)
+        from .hitung import _rps
+        rps = _rps(mata_kuliah)
+        rps = type(rps).objects.select_for_update().get(pk=rps.pk)
+        mk = rps.mata_kuliah
+        _pastikan_kosong(rps)
         rencana = validasi_rencana(mk, data)
-        existing = {p.nomor: p for p in Pertemuan.objects.filter(mata_kuliah=mk)}
+        existing = {p.nomor: p for p in Pertemuan.objects.filter(rps=rps)}
         if any(n not in range(1, 17) for n in existing):
             _gagal("Pertemuan kosong bernomor di luar 1–16 tidak dapat diganti.")
         mapping = {}
         for c in rencana["cpmk"]:
-            cpmk = CPMK.objects.create(mata_kuliah=mk, kode=c["kode"], deskripsi=c["deskripsi"], cpl=c["cpl"])
+            cpmk = CPMK.objects.create(rps=rps, kode=c["kode"], deskripsi=c["deskripsi"], cpl=c["cpl"])
             for s in c["sub"]:
                 sub = SubCPMK.objects.create(cpmk=cpmk, cpl=c["cpl"], kode=s["kode"], deskripsi=s["deskripsi"])
                 asesmen = {jenis: Asesmen.objects.create(sub_cpmk=sub, jenis=jenis, persen_dalam_sub=nilai)
@@ -177,10 +180,10 @@ def simpan_rencana(mata_kuliah, data):
             sub, asesmen = mapping[p["sub"]]
             meeting = existing.get(p["nomor"])
             if meeting is None:
-                meeting = Pertemuan.objects.create(mata_kuliah=mk, nomor=p["nomor"], sub_cpmk=sub, materi=p["materi"])
+                meeting = Pertemuan.objects.create(rps=rps, nomor=p["nomor"], sub_cpmk=sub, materi=p["materi"])
             else:
                 meeting.sub_cpmk, meeting.materi = sub, p["materi"]
                 meeting.save(update_fields=["sub_cpmk", "materi"])
             for jenis in p["asesmen"]:
                 PertemuanAsesmen.objects.create(pertemuan=meeting, asesmen=asesmen[jenis])
-        return mk
+        return rps

@@ -4,7 +4,7 @@ from decimal import Decimal as D
 from django.test import TestCase
 
 from obe.models import (CPL, CPMK, Asesmen, Kelas, Kurikulum, Mahasiswa, MataKuliah, Nilai, Pendaftaran,
-                        Pertemuan, Prodi, RencanaCPLMK, SubCPMK)
+                        Pertemuan, Prodi, RencanaCPLMK, SubCPMK, Periode, RPS)
 from obe.services import bobot, hitung
 
 
@@ -19,21 +19,32 @@ class Dasar(TestCase):
         """subs = [(kode CPL, jumlah pertemuan), ...]. Tiap Sub-CPMK punya CPMK sendiri dan satu asesmen
         'tugas' 100%. Mengembalikan (mata kuliah, daftar asesmen sesuai urutan subs)."""
         mk = MataKuliah.objects.create(kurikulum=self.kur, kode=kode, nama=kode, sks=sks)
+        periode, _ = Periode.objects.get_or_create(kurikulum=self.kur, kode="20231")
+        rps = RPS.objects.create(mata_kuliah=mk, periode=periode)
         nomor, asesmen = 0, []
         for i, (c, n) in enumerate(subs, 1):
             RencanaCPLMK.objects.get_or_create(cpl=self.cpl[c], mata_kuliah=mk)
-            cpmk = CPMK.objects.create(mata_kuliah=mk, kode=f"C{i}", deskripsi="-")
+            cpmk = CPMK.objects.create(rps=rps, kode=f"C{i}", deskripsi="-")
             sub = SubCPMK.objects.create(cpmk=cpmk, cpl=self.cpl[c], kode=f"S{i}", deskripsi="-")
             asesmen.append(Asesmen.objects.create(sub_cpmk=sub, jenis="tugas", persen_dalam_sub=100))
             for _ in range(n):
                 nomor += 1
-                Pertemuan.objects.create(mata_kuliah=mk, nomor=nomor, sub_cpmk=sub)
+                Pertemuan.objects.create(rps=rps, nomor=nomor, sub_cpmk=sub)
         return mk, asesmen
 
     def ikut(self, mk, periode, asesmen, skor, mahasiswa=None):
-        kelas = Kelas.objects.create(mata_kuliah=mk, periode=periode)
+        periode_obj, _ = Periode.objects.get_or_create(kurikulum=self.kur, kode=periode)
+        rps = mk.rps.first()
+        if rps.periode_id != periode_obj.pk:
+            sumber = rps
+            rps, dibuat = RPS.objects.get_or_create(mata_kuliah=mk, periode=periode_obj)
+            if dibuat:
+                from obe.views import _salin_rps
+                _salin_rps(sumber, rps)
+        kelas = Kelas.objects.create(rps=rps)
         p = Pendaftaran.objects.create(mahasiswa=mahasiswa or self.mhs, kelas=kelas)
         for a, s in zip(asesmen, skor):
+            a = Asesmen.objects.get(sub_cpmk__cpmk__rps=rps, sub_cpmk__cpmk__kode=a.sub_cpmk.cpmk.kode, sub_cpmk__kode=a.sub_cpmk.kode, jenis=a.jenis)
             Nilai.objects.create(pendaftaran=p, asesmen=a, skor=D(s))
         return kelas, p
 
@@ -85,7 +96,8 @@ class TestHitung(Dasar):
         kelas, _ = self.ikut(mk, "20232", a, [80])
         m2 = Mahasiswa.objects.create(nim="2", nama="B", prodi=self.prodi)
         self.ikut_ke_kelas = Pendaftaran.objects.create(mahasiswa=m2, kelas=kelas)
-        Nilai.objects.create(pendaftaran=self.ikut_ke_kelas, asesmen=a[0], skor=D(40))
+        asesmen_kelas = Asesmen.objects.get(sub_cpmk__cpmk__rps=kelas.rps, sub_cpmk__kode=a[0].sub_cpmk.kode, jenis=a[0].jenis)
+        Nilai.objects.create(pendaftaran=self.ikut_ke_kelas, asesmen=asesmen_kelas, skor=D(40))
         hasil = hitung.capaian_kelas(kelas)
         self.assertEqual(hasil["peserta"], 2)
         self.assertEqual(hasil["cpl"]["CPL-01"]["rata"], D(60))
@@ -94,7 +106,7 @@ class TestHitung(Dasar):
     def test_masalah_rps(self):
         mk, _ = self.buat_mk("MK", 3, [("CPL-01", 2)])
         RencanaCPLMK.objects.create(cpl=self.cpl["CPL-02"], mata_kuliah=mk)
-        Pertemuan.objects.create(mata_kuliah=mk, nomor=99)
+        Pertemuan.objects.create(rps=mk.rps.first(), nomor=99)
         teks = " | ".join(hitung.masalah_rps(mk))
         self.assertIn("CPL-02 direncanakan", teks)
         self.assertIn("belum dipetakan", teks)

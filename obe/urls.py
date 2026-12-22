@@ -22,6 +22,8 @@ urlpatterns = [
     path("kurikulum/<int:pk>/mk/", views.mk_daftar, name="mk_daftar"),
     path("kurikulum/<int:pk>/mk/template.xlsx", views.mk_template, name="mk_template"),
     path("kurikulum/<int:pk>/mk/unggah/", views.mk_unggah, name="mk_unggah"),
+    path("kurikulum/<int:pk>/periode/", views.periode_daftar, name="periode_daftar"),
+    path("mk/<int:pk>/rps/", views.rps_daftar, name="rps_daftar"),
     # RPS mata kuliah (tab)
     path("mk/<int:pk>/", views.rps_cpl, name="rps"),
     path("mk/<int:pk>/cpl/", views.rps_cpl, name="rps_cpl"),

@@ -14,7 +14,7 @@ from decimal import Decimal as D
 from statistics import median
 from typing import Dict, List, Optional, Tuple
 
-from django.db.models import Count
+from django.db.models import Count, Q, F
 
 from ..models import (Kelas, MataKuliah, Mahasiswa, Nilai, Pendaftaran, Pertemuan,
                       PertemuanAsesmen, RencanaCPLMK, SubCPMK)
@@ -22,12 +22,26 @@ from . import bobot
 
 
 # ------------------------------------------------------------ data rencana MK
+def _rps(value):
+    """Terima RPS atau kelas; MK hanya bila memiliki tepat satu RPS."""
+    if hasattr(value, "rps_id"):
+        return value.rps
+    if hasattr(value, "mata_kuliah_id") and hasattr(value, "periode"):
+        return value
+    from ..models import CPMK
+    model = CPMK._meta.get_field("rps").remote_field.model
+    items = list(model.objects.filter(mata_kuliah=value)[:2])
+    if len(items) != 1:
+        raise ValueError("Pilih RPS secara eksplisit: mata kuliah harus memiliki tepat satu RPS.")
+    return items[0]
+
 def muat_sub(mk: MataKuliah) -> Tuple[List[bobot.SubCPMK], Dict[str, SubCPMK]]:
     """Sub-CPMK suatu mata kuliah dalam bentuk data murni, plus objek modelnya (kunci = str(pk)).
     Jumlah pertemuan dihitung dari baris Pertemuan yang dipetakan ke Sub-CPMK."""
-    qs = (SubCPMK.objects.filter(cpmk__mata_kuliah=mk)
-          .select_related("cpmk", "cpl").prefetch_related("asesmen")
-          .annotate(n_pertemuan=Count("pertemuan", distinct=True))
+    rps = _rps(mk)
+    qs = (SubCPMK.objects.filter(cpmk__rps=rps)
+          .select_related("cpmk", "cpmk__rps", "cpl").prefetch_related("asesmen")
+          .annotate(n_pertemuan=Count("pertemuan", filter=Q(pertemuan__rps_id=F("cpmk__rps_id")), distinct=True))
           .order_by("cpmk__kode", "kode"))
     subs, objek = [], {}
     for s in qs:
@@ -51,6 +65,7 @@ class BobotRPS:
 def hitung_bobot(mk: MataKuliah) -> BobotRPS:
     """Untuk tab CPMK, Sub-CPMK, dan Komponen Penilaian. Raise ValueError bila belum ada pertemuan."""
     subs, objek = muat_sub(mk)
+    mk = _rps(mk).mata_kuliah
     bs = bobot.bobot_sub_terhadap_mk(subs, mk.sks)
     return BobotRPS(subs, objek, bs, bobot.bobot_cpmk_terhadap_mk(subs, mk.sks),
                     bobot.normalisasi_asesmen(subs, bs))
@@ -58,12 +73,14 @@ def hitung_bobot(mk: MataKuliah) -> BobotRPS:
 
 def masalah_rps(mk: MataKuliah) -> List[str]:
     """Peringatan untuk dosen: hal yang belum lengkap pada RPS."""
-    subs, objek = muat_sub(mk)
+    rps = _rps(mk)
+    mk = rps.mata_kuliah
+    subs, objek = muat_sub(rps)
     masalah: List[str] = []
-    tanpa_sub = Pertemuan.objects.filter(mata_kuliah=mk, sub_cpmk__isnull=True).count()
+    tanpa_sub = Pertemuan.objects.filter(rps=rps, sub_cpmk__isnull=True).count()
     if tanpa_sub:
         masalah.append(f"{tanpa_sub} pertemuan belum dipetakan ke Sub-CPMK.")
-    ditandai = set(PertemuanAsesmen.objects.filter(pertemuan__mata_kuliah=mk).values_list("asesmen_id", flat=True))
+    ditandai = set(PertemuanAsesmen.objects.filter(pertemuan__rps=rps, asesmen__sub_cpmk_id=F("pertemuan__sub_cpmk_id")).values_list("asesmen_id", flat=True))
     for s in subs:
         label = objek[s.kode].kode
         if s.pertemuan == 0:
@@ -105,8 +122,8 @@ class HasilPeserta:
 
 def hitung_kelas(kelas: Kelas) -> List[HasilPeserta]:
     """Nilai semua peserta satu kelas. Raise ValueError bila belum ada pertemuan (isi tab Pertemuan dulu)."""
-    mk = kelas.mata_kuliah
-    subs, objek = muat_sub(mk)
+    mk = kelas.rps.mata_kuliah
+    subs, objek = muat_sub(kelas.rps)
     daftar = list(Pendaftaran.objects.filter(kelas=kelas).select_related("mahasiswa").order_by("mahasiswa__nim"))
     skor = _skor(p.pk for p in daftar)
     kode_cpl = sorted({s.cpl for s in subs})
@@ -127,11 +144,11 @@ def capaian_mahasiswa(mahasiswa: Mahasiswa, kurikulum, sampai_periode: Optional[
     rencana: Dict[str, List[MataKuliah]] = defaultdict(list)
     for r in RencanaCPLMK.objects.filter(cpl__kurikulum=kurikulum).select_related("cpl", "mata_kuliah"):
         rencana[r.cpl.kode].append(r.mata_kuliah)
-    daftar = Pendaftaran.objects.filter(mahasiswa=mahasiswa, kelas__mata_kuliah__kurikulum=kurikulum).select_related("kelas", "kelas__mata_kuliah").order_by("kelas__periode", "pk")
+    daftar = Pendaftaran.objects.filter(mahasiswa=mahasiswa, kelas__rps__mata_kuliah__kurikulum=kurikulum).select_related("kelas", "kelas__rps__mata_kuliah").order_by("kelas__rps__periode__kode", "pk")
     if sampai_periode:
-        daftar = daftar.filter(kelas__periode__lte=sampai_periode)
+        daftar = daftar.filter(kelas__rps__periode__kode__lte=getattr(sampai_periode, "kode", sampai_periode))
     # Pada periode yang sama gunakan pendaftaran ber-PK terbesar secara deterministik.
-    terakhir = {p.kelas.mata_kuliah_id: p for p in daftar}
+    terakhir = {p.kelas.rps.mata_kuliah_id: p for p in daftar}
     skor = _skor(p.pk for p in terakhir.values())
     hasil = []
     for cpl in kurikulum.cpl.all():
@@ -143,7 +160,7 @@ def capaian_mahasiswa(mahasiswa: Mahasiswa, kurikulum, sampai_periode: Optional[
         jumlah_asesmen = jumlah_terisi = 0
         for mk in semua_mk:
             p = terakhir.get(mk.pk)
-            subs, objek = muat_sub(mk)
+            subs, objek = muat_sub(p.kelas.rps) if p else ([], {})
             pendukung = [s for s in subs if s.cpl == cpl.kode]
             nilai = None
             cpmk = []
@@ -191,9 +208,9 @@ def _statistik(nilai: List[D], ambang: D) -> dict:
 
 def capaian_kelas(kelas: Kelas) -> dict:
     """Kontribusi satu kelas terhadap CPL dan Sub-CPMK (level 2). Ambang diambil dari prodi."""
-    prodi = kelas.mata_kuliah.kurikulum.prodi
+    prodi = kelas.rps.mata_kuliah.kurikulum.prodi
     hasil = hitung_kelas(kelas)
-    _, objek = muat_sub(kelas.mata_kuliah)
+    _, objek = muat_sub(kelas.rps)
     per_cpl = defaultdict(list)
     per_sub = defaultdict(list)
     for h in hasil:
@@ -225,25 +242,25 @@ def capaian_kelompok(daftar_mahasiswa, kurikulum, sampai_periode: Optional[str] 
     mk_ids = {mk.pk for daftar in rencana.values() for mk in daftar}
     subs_per_mk = defaultdict(list)
     objek = {}
-    qs = (SubCPMK.objects.filter(cpmk__mata_kuliah_id__in=mk_ids)
-          .select_related("cpmk", "cpl").prefetch_related("asesmen")
-          .annotate(n_pertemuan=Count("pertemuan", distinct=True))
+    qs = (SubCPMK.objects.filter(cpmk__rps__mata_kuliah_id__in=mk_ids)
+          .select_related("cpmk", "cpmk__rps", "cpl").prefetch_related("asesmen")
+          .annotate(n_pertemuan=Count("pertemuan", filter=Q(pertemuan__rps_id=F("cpmk__rps_id")), distinct=True))
           .order_by("cpmk__kode", "kode"))
     for s in qs:
         kunci = str(s.pk)
-        subs_per_mk[s.cpmk.mata_kuliah_id].append(bobot.SubCPMK(
+        subs_per_mk[s.cpmk.rps_id].append(bobot.SubCPMK(
             kode=kunci, cpmk=s.cpmk.kode, cpl=s.cpl.kode, pertemuan=s.n_pertemuan,
             persen={a.jenis: a.persen_dalam_sub for a in s.asesmen.all()}))
         objek[kunci] = s
     daftar = Pendaftaran.objects.filter(
         mahasiswa_id__in={m.pk for m in mahasiswa},
-        kelas__mata_kuliah__kurikulum=kurikulum,
-    ).select_related("kelas").order_by("kelas__periode", "pk")
+        kelas__rps__mata_kuliah__kurikulum=kurikulum,
+    ).select_related("kelas", "kelas__rps").order_by("kelas__rps__periode__kode", "pk")
     if sampai_periode:
-        daftar = daftar.filter(kelas__periode__lte=sampai_periode)
+        daftar = daftar.filter(kelas__rps__periode__kode__lte=getattr(sampai_periode, "kode", sampai_periode))
     terakhir = defaultdict(dict)
     for p in daftar:
-        terakhir[p.mahasiswa_id][p.kelas.mata_kuliah_id] = p
+        terakhir[p.mahasiswa_id][p.kelas.rps.mata_kuliah_id] = p
     skor = _skor(p.pk for per_mk in terakhir.values() for p in per_mk.values())
     cpls = list(kurikulum.cpl.all())
     for m in mahasiswa:
@@ -256,7 +273,7 @@ def capaian_kelompok(daftar_mahasiswa, kurikulum, sampai_periode: Optional[str] 
             for mk in semua_mk:
                 p = diambil.get(mk.pk)
                 if p:
-                    subs = subs_per_mk[mk.pk]
+                    subs = subs_per_mk[p.kelas.rps_id]
                     ns = _nilai_sub(subs, objek, skor.get(p.pk, {}))
                     n = bobot.nilai_cpl_dari_mk(subs, ns, cpl.kode)
                     if n is not None:

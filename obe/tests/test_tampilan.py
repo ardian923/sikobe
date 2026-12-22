@@ -10,7 +10,7 @@ class TestPenilaian(Dasar):
     def setUp(self):
         super().setUp()
         self.mk, _ = self.buat_mk("MK", 3, [("CPL-01", 2), ("CPL-01", 2)])
-        self.s1, self.s2 = SubCPMK.objects.filter(cpmk__mata_kuliah=self.mk).order_by("kode")
+        self.s1, self.s2 = SubCPMK.objects.filter(cpmk__rps__mata_kuliah=self.mk).order_by("kode")
         self.url = reverse("obe:rps_penilaian", args=[self.mk.pk])
 
     def test_halaman_tampil(self):
@@ -34,13 +34,14 @@ class TestPertemuan(Dasar):
     def setUp(self):
         super().setUp()
         self.mk, _ = self.buat_mk("MK", 3, [("CPL-01", 2), ("CPL-01", 1)])
-        self.s1, self.s2 = SubCPMK.objects.filter(cpmk__mata_kuliah=self.mk).order_by("kode")
-        self.p = Pertemuan.objects.create(mata_kuliah=self.mk, nomor=99)
+        self.s1, self.s2 = SubCPMK.objects.filter(cpmk__rps__mata_kuliah=self.mk).order_by("kode")
+        self.p = Pertemuan.objects.create(rps=self.mk.rps.first(), nomor=99)
 
     def simpan(self, **data):
         return self.client.post(reverse("obe:pertemuan_simpan", args=[self.p.pk]), data)
 
     def test_petakan_dan_tandai(self):
+        r = self.simpan(materi="Pengantar", sub=self.s1.pk)
         r = self.simpan(materi="Pengantar", sub=self.s1.pk, tanda=["tugas"])
         self.assertEqual(r.status_code, 200)
         self.p.refresh_from_db()
@@ -63,8 +64,8 @@ class TestPertemuan(Dasar):
         self.assertEqual(hal.status_code, 200)
         self.assertContains(hal, "Acuan Sub-CPMK")
         self.assertContains(hal, "C1-S1")  # nama gabungan CPMK-Sub-CPMK
-        self.client.post(reverse("obe:pertemuan_atur", args=[self.mk.pk]), {"jumlah": "5"})
-        self.assertFalse(Pertemuan.objects.filter(mata_kuliah=self.mk, nomor=99).exists())
+        self.client.post(reverse("obe:pertemuan_atur", args=[self.mk.pk]), {"jumlah": "3"})
+        self.assertFalse(Pertemuan.objects.filter(rps=self.mk.rps.first(), nomor=99).exists())
 
 
 class TestDeskripsiMK(Dasar):
@@ -73,8 +74,9 @@ class TestDeskripsiMK(Dasar):
         url = reverse("obe:rps_cpl", args=[mk.pk])
         self.assertContains(self.client.get(url), "Deskripsi mata kuliah")
         self.assertEqual(self.client.post(url, {"deskripsi": "Mata kuliah ini membahas dasar pengolahan."}).status_code, 302)
-        mk.refresh_from_db()
-        self.assertEqual(mk.deskripsi, "Mata kuliah ini membahas dasar pengolahan.")
+        rps = mk.rps.first()
+        rps.refresh_from_db()
+        self.assertEqual(rps.deskripsi, "Mata kuliah ini membahas dasar pengolahan.")
 
 
 class TestUnduhRPS(Dasar):
@@ -91,7 +93,7 @@ class TestUnduhRPS(Dasar):
 
         from docx import Document
         mk, _ = self.buat_mk("MK", 3, [("CPL-01", 2)])
-        Pertemuan.objects.filter(mata_kuliah=mk).update(materi="Materi")
+        Pertemuan.objects.filter(rps=mk.rps.first()).update(materi="Materi")
         r = self.client.get(reverse("obe:rps_unduh", args=[mk.pk]))
         self.assertEqual(r.status_code, 200)
         self.assertIn("wordprocessingml", r["Content-Type"])
@@ -108,14 +110,14 @@ class TestEksporEldiru(Dasar):
         mk, _ = self.buat_mk("MK", 3, [("CPL-01", 2)])
         url = reverse("obe:eldiru_unduh", args=[mk.pk])
         self.assertEqual(self.client.get(url).status_code, 302)   # materi belum diisi
-        Pertemuan.objects.filter(mata_kuliah=mk).update(materi="Materi")
+        Pertemuan.objects.filter(rps=mk.rps.first()).update(materi="Materi")
         r = self.client.get(url)
         self.assertEqual(r.status_code, 200)
         self.assertIn(".mbz", r["Content-Disposition"])
         nama = tarfile.open(fileobj=BytesIO(r.content), mode="r:gz").getnames()
         self.assertIn("moodle_backup.xml", nama)
         hal = self.client.get(reverse("obe:pertemuan_ringkasan", args=[mk.pk]))
-        self.assertContains(hal, 'href="%s"' % url)
+        self.assertContains(hal, 'href="%s?rps=%s"' % (url, mk.rps.first().pk))
 
 
 class TestAngkatan(Dasar):
@@ -194,7 +196,7 @@ class TestRpsPertemuanTambahan(Dasar):
         from obe.services import rps, rps_docx
 
         mk, _ = self.buat_mk("RPS", 3, [("CPL-01", 1)])
-        p = mk.pertemuan.first()
+        p = mk.rps.first().pertemuan.first()
         self.assertEqual((p.indikator, p.kriteria_teknik, p.metode_luring, p.aktivitas_daring), ("", "", "", ""))
         asesmen = p.sub_cpmk.asesmen.first()
         PertemuanAsesmen.objects.create(pertemuan=p, asesmen=asesmen)

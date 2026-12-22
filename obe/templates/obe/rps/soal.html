@@ -2,6 +2,7 @@
 {% block tab %}
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 bg-base-100 rounded-box shadow p-5">
   <form method="get" class="space-y-4">
+    <input type="hidden" name="rps" value="{{ rps_terpilih.pk }}">
     <h2 class="font-bold">Pengaturan dokumen</h2>
     <fieldset><legend class="text-sm">Jenis ujian</legend><div class="join">
       <label class="btn btn-sm join-item"><input type="radio" name="jenis" value="uts" {% if jenis == 'uts' %}checked{% endif %} onchange="this.form.requestSubmit()"> UTS</label>

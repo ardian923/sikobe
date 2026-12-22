@@ -1,0 +1,12 @@
+{% extends "obe/base.html" %}
+{% block isi %}
+<a class="link" href="{% url 'obe:mk_daftar' mk.kurikulum_id %}">← Mata kuliah</a>
+<h1 class="text-2xl font-bold my-4">RPS {{ mk.kode }} {{ mk.nama }}</h1>
+<ul class="mb-4">{% for item in daftar %}<li><a class="link" href="{% url 'obe:rps_cpl' mk.pk %}?rps={{ item.pk }}">Periode {{ item.periode.kode }}</a></li>{% empty %}<li>Belum ada RPS.</li>{% endfor %}</ul>
+<p>Kelola periode di <a class="link" href="{% url 'obe:periode_daftar' mk.kurikulum_id %}">halaman periode kurikulum</a>.</p>
+<form method="post" class="grid gap-3 max-w-md my-4">{% csrf_token %}{{ form.as_p }}
+<label>Salin isi dari RPS (opsional)
+<select class="select select-bordered w-full" name="sumber"><option value="">RPS kosong</option>{% for item in daftar %}<option value="{{ item.pk }}">{{ item.periode.kode }}</option>{% endfor %}</select></label>
+<p class="text-sm">Penyalinan mencakup deskripsi, CPMK, Sub-CPMK, asesmen dan pertemuan; tidak mencakup kelas atau nilai.</p>
+<button class="btn btn-primary">Buat RPS</button></form>
+{% endblock %}

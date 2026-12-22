@@ -1,7 +1,7 @@
 from django import forms
 from django.core.validators import RegexValidator
 
-from .models import CPL, CPMK, SDGs, Kelas, Kurikulum, MataKuliah, RencanaCPLMK, SubCPMK
+from .models import CPL, CPMK, SDGs, Kelas, Kurikulum, MataKuliah, Periode, RPS, RencanaCPLMK, SubCPMK
 
 
 def _gaya(form):
@@ -71,7 +71,7 @@ class CPMKForm(_Dasar):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["cpl"].required = True
-        self.fields["cpl"].queryset = CPL.objects.filter(rencana__mata_kuliah_id=self.instance.mata_kuliah_id).order_by("kode")
+        self.fields["cpl"].queryset = CPL.objects.filter(rencana__mata_kuliah_id=self.instance.rps.mata_kuliah_id).order_by("kode")
         self.fields["cpl"].help_text = ("Hanya CPL yang direncanakan untuk mata kuliah ini. PERINGATAN: "
             "menyimpan CPL akan menyelaraskan CPL seluruh Sub-CPMK di bawah CPMK ini, termasuk data lama yang konflik; "
             "hasil perhitungan CPL dapat berubah.")
@@ -87,9 +87,9 @@ class CPMKForm(_Dasar):
 
     def clean_kode(self):
         kode = self.cleaned_data["kode"].strip()
-        ada = CPMK.objects.filter(mata_kuliah=self.instance.mata_kuliah, kode=kode).exclude(pk=self.instance.pk)
+        ada = CPMK.objects.filter(rps=self.instance.rps, kode=kode).exclude(pk=self.instance.pk)
         if ada.exists():
-            raise forms.ValidationError("Kode CPMK sudah dipakai pada mata kuliah ini.")
+            raise forms.ValidationError("Kode CPMK sudah dipakai pada RPS ini.")
         return kode
 
 
@@ -98,16 +98,16 @@ class SubCPMKForm(_Dasar):
         model = SubCPMK
         fields = ["cpmk", "kode", "deskripsi"]
 
-    def __init__(self, *args, mk, **kwargs):
+    def __init__(self, *args, rps, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["cpmk"].queryset = CPMK.objects.filter(mata_kuliah=mk).order_by("kode")
+        self.fields["cpmk"].queryset = CPMK.objects.filter(rps=rps).order_by("kode")
         self.fields["cpmk"].help_text = "CPL Sub-CPMK mengikuti CPL CPMK."
 
     def clean_cpmk(self):
         cpmk = self.cleaned_data["cpmk"]
         if not cpmk.cpl_id:
             raise forms.ValidationError("Petakan CPL pada CPMK terlebih dahulu.")
-        if not RencanaCPLMK.objects.filter(cpl_id=cpmk.cpl_id, mata_kuliah_id=cpmk.mata_kuliah_id).exists():
+        if not RencanaCPLMK.objects.filter(cpl_id=cpmk.cpl_id, mata_kuliah_id=cpmk.rps.mata_kuliah_id).exists():
             raise forms.ValidationError("CPL CPMK tidak ada dalam rencana mata kuliah. Perbaiki pemetaan CPMK.")
         self.instance.cpl_id = cpmk.cpl_id
         return cpmk
@@ -120,29 +120,49 @@ class SubCPMKForm(_Dasar):
         return data
 
 
+class PeriodeForm(_Dasar):
+    class Meta:
+        model = Periode
+        fields = ["kode"]
+        help_texts = {"kode": "Empat digit awal tahun akademik dan satu digit penanda semester gasal (1) atau genap (2), contoh 20232."}
+
+    def clean_kode(self):
+        kode = self.cleaned_data["kode"].strip()
+        RegexValidator(r"^\d{4}[123]$", "Format periode: tahun + semester, contoh 20232.")(kode)
+        if Periode.objects.filter(kurikulum=self.instance.kurikulum, kode=kode).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Periode ini sudah ada pada kurikulum.")
+        return kode
+
+class RPSForm(_Dasar):
+    class Meta:
+        model = RPS
+        fields = ["periode"]
+
+    def __init__(self, *args, mk, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["periode"].queryset = Periode.objects.filter(kurikulum=mk.kurikulum)
+        self.mk = mk
+
+    def clean_periode(self):
+        periode = self.cleaned_data["periode"]
+        if RPS.objects.filter(mata_kuliah=self.mk, periode=periode).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("RPS untuk mata kuliah dan periode ini sudah ada.")
+        return periode
+
 class KelasForm(_Dasar):
     class Meta:
         model = Kelas
-        fields = ["periode", "nama_kelas"]
-        help_texts = {"periode": "4 digit tahun + 1 digit semester, contoh 20232"}
+        fields = ["nama_kelas"]
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["periode"].validators.append(
-            RegexValidator(r"^\d{4}[123]$", "Format periode: tahun + semester, contoh 20232."))
-
-    def clean(self):
-        data = super().clean()
-        if data.get("periode") and data.get("nama_kelas") and Kelas.objects.filter(
-                mata_kuliah=self.instance.mata_kuliah, periode=data["periode"],
-                nama_kelas=data["nama_kelas"].strip()).exists():
-            raise forms.ValidationError("Kelas ini sudah ada pada periode tersebut.")
-        return data
-
+    def clean_nama_kelas(self):
+        nama = self.cleaned_data["nama_kelas"].strip()
+        if Kelas.objects.filter(rps=self.instance.rps, nama_kelas=nama).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Kelas ini sudah ada pada RPS tersebut.")
+        return nama
 
 class DeskripsiMKForm(_Dasar):
     class Meta:
-        model = MataKuliah
+        model = RPS
         fields = ["deskripsi"]
         labels = {"deskripsi": "Deskripsi mata kuliah"}
         widgets = {"deskripsi": forms.Textarea(attrs={"rows": 5})}

@@ -1,0 +1,7 @@
+{% extends "obe/base.html" %}
+{% block isi %}
+<a class="link" href="{% url 'obe:kurikulum' kurikulum.pk %}">← {{ kurikulum.nama }}</a>
+<h1 class="text-2xl font-bold my-4">Periode Perkuliahan ({{ kurikulum.nama }})</h1>
+<ul class="mb-4">{% for periode in daftar %}<li>{{ periode.kode }}</li>{% empty %}<li>Belum ada periode.</li>{% endfor %}</ul>
+<form method="post" class="grid gap-3 max-w-md">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Tambah periode</button></form>
+{% endblock %}

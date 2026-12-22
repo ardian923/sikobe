@@ -1,3 +1,4 @@
+from obe.models import Periode, RPS
 from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -12,10 +13,11 @@ class AIRPSTests(TestCase):
         prodi = Prodi.objects.create(kode='P', nama='Prodi')
         kur = Kurikulum.objects.create(prodi=prodi, tahun_mulai=2024)
         self.mk = MataKuliah.objects.create(kurikulum=kur, kode='MK', nama='Kuliah', sks=2)
+        self.rps = RPS.objects.create(mata_kuliah=self.mk, periode=Periode.objects.create(kurikulum=self.mk.kurikulum, kode="20231"), deskripsi="deskripsi")
         cpl = CPL.objects.create(kurikulum=kur, kode='CPL', deskripsi='Capaian')
-        cpmk = CPMK.objects.create(mata_kuliah=self.mk, cpl=cpl, kode='CP', deskripsi='Capaian')
+        cpmk = CPMK.objects.create(rps=self.rps, cpl=cpl, kode='CP', deskripsi='Capaian')
         self.sub = SubCPMK.objects.create(cpmk=cpmk, cpl=cpl, kode='SUB', deskripsi='Tujuan')
-        self.p = Pertemuan.objects.create(mata_kuliah=self.mk, nomor=1, materi='Awal', sub_cpmk=self.sub)
+        self.p = Pertemuan.objects.create(rps=self.rps, nomor=1, materi='Awal', sub_cpmk=self.sub)
         self.user = get_user_model().objects.create_user(username='test', password='test')
         self.client.force_login(self.user)
         self.url = reverse('obe:ai_rps_generate', args=[self.mk.pk])
@@ -62,8 +64,8 @@ class AIRPSTests(TestCase):
         self.p.refresh_from_db(); self.assertEqual(self.p.indikator, '')
 
     def test_target_requires_materi_and_sub_and_sub_text(self):
-        Pertemuan.objects.create(mata_kuliah=self.mk, nomor=2, materi=' ', sub_cpmk=self.sub)
-        Pertemuan.objects.create(mata_kuliah=self.mk, nomor=3, materi='Materi')
+        Pertemuan.objects.create(rps=self.rps, nomor=2, materi=' ', sub_cpmk=self.sub)
+        Pertemuan.objects.create(rps=self.rps, nomor=3, materi='Materi')
         self.assertEqual([r['id'] for r in ai_rps.masukan(self.mk)['pertemuan']], [self.p.pk])
         self.sub.deskripsi = '  '; self.sub.save()
         with patch('obe.ai_rps_views._context') as ctx:

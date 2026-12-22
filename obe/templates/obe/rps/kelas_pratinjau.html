@@ -1,7 +1,7 @@
 {% extends "obe/rps/base.html" %}
 {% block tab %}
 <div class="card bg-base-100 shadow"><div class="card-body">
-  <h2 class="card-title">Pratinjau unggahan · Kelas {{ kelas.nama_kelas }} · {{ kelas.periode }}</h2>
+  <h2 class="card-title">Pratinjau unggahan · Kelas {{ kelas.nama_kelas }} · {{ kelas.rps.periode.kode }}</h2>
   <div class="flex flex-wrap gap-2">
     <span class="badge badge-success">{{ baris|length }} mahasiswa terbaca · 0 galat</span>
     {% if jml_baru %}<span class="badge badge-info">{{ jml_baru }} mahasiswa baru akan dibuat</span>{% endif %}

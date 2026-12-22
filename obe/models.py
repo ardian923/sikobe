@@ -124,20 +124,54 @@ class RencanaCPLMK(models.Model):
 
 
 # ---------------------------------------------------------------- A2. RPS
+class Periode(models.Model):
+    kurikulum = models.ForeignKey(Kurikulum, on_delete=models.CASCADE, related_name="periode")
+    kode = models.CharField(max_length=10)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["kurikulum", "kode"], name="uniq_periode_kurikulum_kode")]
+        ordering = ["-kode"]
+
+    def __str__(self):
+        return self.kode
+
+
+class RPS(models.Model):
+    mata_kuliah = models.ForeignKey(MataKuliah, on_delete=models.CASCADE, related_name="rps")
+    periode = models.ForeignKey(Periode, on_delete=models.PROTECT, related_name="rps")
+    deskripsi = models.TextField(blank=True, default="")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["mata_kuliah", "periode"], name="uniq_rps_mk_periode")]
+
+    def clean(self):
+        super().clean()
+        if self.mata_kuliah_id and self.periode_id and self.mata_kuliah.kurikulum_id != self.periode.kurikulum_id:
+            raise ValidationError({"periode": "Periode dan mata kuliah harus berasal dari kurikulum yang sama."})
+
+    def save(self, *args, **kwargs):
+        # Hanya invariant relasi ini, bukan validasi penuh data legacy.
+        self.clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.mata_kuliah} - {self.periode}"
+
+
 class CPMK(models.Model):
-    """CPMK milik satu mata kuliah; CPL kosong untuk data lama yang belum dipetakan."""
-    mata_kuliah = models.ForeignKey(MataKuliah, on_delete=models.CASCADE, related_name="cpmk")
+    """CPMK milik satu RPS; CPL dapat kosong untuk data lama."""
+    rps = models.ForeignKey(RPS, on_delete=models.CASCADE, related_name="cpmk")
     cpl = models.ForeignKey(CPL, null=True, blank=True, on_delete=models.PROTECT, related_name="cpmk")
     kode = models.CharField(max_length=20)
     deskripsi = models.TextField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["mata_kuliah", "kode"], name="uniq_cpmk_mk_kode")]
+        constraints = [models.UniqueConstraint(fields=["rps", "kode"], name="uniq_cpmk_rps_kode")]
         ordering = ["kode"]
 
     def clean(self):
-        if self.cpl_id and self.mata_kuliah_id and not RencanaCPLMK.objects.filter(
-                cpl_id=self.cpl_id, mata_kuliah_id=self.mata_kuliah_id).exists():
+        if self.cpl_id and self.rps_id and not RencanaCPLMK.objects.filter(
+                cpl_id=self.cpl_id, mata_kuliah_id=self.rps.mata_kuliah_id).exists():
             raise ValidationError({"cpl": "CPL ini tidak direncanakan untuk mata kuliah tersebut."})
 
     def __str__(self):
@@ -164,7 +198,7 @@ class SubCPMK(models.Model):
             return
         if self.cpmk.cpl_id != self.cpl_id:
             raise ValidationError("CPL Sub-CPMK harus sama dengan CPL CPMK.")
-        if not RencanaCPLMK.objects.filter(cpl_id=self.cpl_id, mata_kuliah_id=self.cpmk.mata_kuliah_id).exists():
+        if not RencanaCPLMK.objects.filter(cpl_id=self.cpl_id, mata_kuliah_id=self.cpmk.rps.mata_kuliah_id).exists():
             raise ValidationError("CPL ini tidak direncanakan untuk mata kuliah tersebut.")
 
     def __str__(self):
@@ -187,7 +221,7 @@ class Asesmen(models.Model):
 
 class Pertemuan(models.Model):
     """Jumlah pertemuan Sub-CPMK = banyaknya baris yang dipetakan ke Sub-CPMK itu."""
-    mata_kuliah = models.ForeignKey(MataKuliah, on_delete=models.CASCADE, related_name="pertemuan")
+    rps = models.ForeignKey(RPS, on_delete=models.CASCADE, related_name="pertemuan")
     nomor = models.PositiveSmallIntegerField()
     materi = models.CharField(max_length=255, blank=True)
     indikator = models.TextField(blank=True, default="")
@@ -197,13 +231,18 @@ class Pertemuan(models.Model):
     sub_cpmk = models.ForeignKey(SubCPMK, null=True, blank=True, on_delete=models.SET_NULL, related_name="pertemuan")
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["mata_kuliah", "nomor"], name="uniq_pertemuan_mk_nomor")]
+        constraints = [models.UniqueConstraint(fields=["rps", "nomor"], name="uniq_pertemuan_rps_nomor")]
         ordering = ["nomor"]
 
     def clean(self):
-        if self.sub_cpmk_id and self.sub_cpmk.cpmk.mata_kuliah_id != self.mata_kuliah_id:
-            raise ValidationError("Sub-CPMK harus milik mata kuliah yang sama.")
+        if self.sub_cpmk_id and self.rps_id and self.sub_cpmk.cpmk.rps_id != self.rps_id:
+            raise ValidationError("Sub-CPMK harus milik RPS yang sama.")
 
+
+    def save(self, *args, **kwargs):
+        # Hanya invariant relasi ini, bukan validasi penuh data legacy.
+        self.clean()
+        return super().save(*args, **kwargs)
 
 class PertemuanAsesmen(models.Model):
     """Tanda x: jenis asesmen untuk pertemuan (informasi RPS, tidak memengaruhi bobot)."""
@@ -219,6 +258,11 @@ class PertemuanAsesmen(models.Model):
         if self.asesmen.sub_cpmk_id != self.pertemuan.sub_cpmk_id:
             raise ValidationError("Asesmen harus milik Sub-CPMK pada pertemuan ini.")
 
+
+    def save(self, *args, **kwargs):
+        # Hanya invariant relasi ini, bukan validasi penuh data legacy.
+        self.clean()
+        return super().save(*args, **kwargs)
 
 # ------------------------------------------------------------- B. Penilaian
 class MahasiswaQuerySet(models.QuerySet):
@@ -244,16 +288,14 @@ class Mahasiswa(models.Model):
 
 
 class Kelas(models.Model):
-    mata_kuliah = models.ForeignKey(MataKuliah, on_delete=models.CASCADE, related_name="kelas")
-    periode = models.CharField(max_length=10)  # tahun + semester, mis. 20232
+    rps = models.ForeignKey(RPS, on_delete=models.CASCADE, related_name="kelas")
     nama_kelas = models.CharField(max_length=10, default="A")
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["mata_kuliah", "periode", "nama_kelas"], name="uniq_kelas")]
+        constraints = [models.UniqueConstraint(fields=["rps", "nama_kelas"], name="uniq_kelas_rps_nama")]
 
     def __str__(self):
-        return f"{self.mata_kuliah.kode} {self.periode} {self.nama_kelas}"
-
+        return f"{self.rps.mata_kuliah.kode} {self.rps.periode} {self.nama_kelas}"
 
 class Pendaftaran(models.Model):
     """Penghubung many-to-many Mahasiswa-Kelas. MK yang diulang = beberapa pendaftaran;
@@ -277,9 +319,14 @@ class Nilai(models.Model):
     def clean(self):
         if not (self.asesmen_id and self.pendaftaran_id):
             return
-        if self.asesmen.sub_cpmk.cpmk.mata_kuliah_id != self.pendaftaran.kelas.mata_kuliah_id:
-            raise ValidationError("Asesmen bukan milik mata kuliah kelas ini.")
+        if self.asesmen.sub_cpmk.cpmk.rps_id != self.pendaftaran.kelas.rps_id:
+            raise ValidationError("Asesmen bukan milik RPS kelas ini.")
 
+
+    def save(self, *args, **kwargs):
+        # Hanya invariant relasi ini, bukan validasi penuh data legacy.
+        self.clean()
+        return super().save(*args, **kwargs)
 
 class AIConfiguration(models.Model):
     """Konfigurasi pribadi; ciphertext hanya dapat dibuka dengan kunci server."""

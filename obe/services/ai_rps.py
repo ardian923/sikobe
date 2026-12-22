@@ -2,7 +2,7 @@
 import json
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from . import ai_provider
+from . import ai_provider, hitung
 
 FIELDS = ('indikator', 'kriteria_teknik', 'metode_luring', 'aktivitas_daring')
 LIMIT = 5000
@@ -18,7 +18,8 @@ def kosong(p):
 
 
 def masukan(mk):
-    rows = list(mk.pertemuan.select_related('sub_cpmk').prefetch_related(
+    rps = hitung._rps(mk)
+    rows = list(rps.pertemuan.select_related('sub_cpmk').prefetch_related(
         'sub_cpmk__asesmen', 'tanda_asesmen__asesmen').order_by('nomor'))
     targets = [p for p in rows if kosong(p) and isinstance(p.materi, str)
                and p.materi.strip() and p.sub_cpmk_id and p.sub_cpmk
@@ -29,7 +30,7 @@ def masukan(mk):
         if not isinstance(value, str) or len(value) > limit:
             raise ValidationError('Data masukan terlalu panjang atau tidak valid.')
         return value
-    data = {'nama_mata_kuliah': text(mk.nama, 150), 'tanpa_data_mahasiswa': True, 'pertemuan': []}
+    data = {'nama_mata_kuliah': text(rps.mata_kuliah.nama, 150), 'tanpa_data_mahasiswa': True, 'pertemuan': []}
     for p in targets:
         sub = p.sub_cpmk
         data['pertemuan'].append({'id': p.pk, 'nomor': p.nomor,
@@ -73,8 +74,9 @@ def buat(conf, cfg, data):
 
 def simpan(mk, rows, ids, snapshot):
     validasi(rows, ids)
+    rps = hitung._rps(mk)
     with transaction.atomic():
-        current = list(mk.pertemuan.select_for_update().filter(pk__in=ids))
+        current = list(rps.pertemuan.select_for_update().filter(pk__in=ids))
         if len(current) != len(ids) or any(not kosong(p) for p in current):
             raise ValidationError('Data pertemuan berubah. Tidak ada rincian yang disimpan; buat draf baru.')
         # Bandingkan seluruh konteks prompt sebelum menyimpan; perubahan apa pun membatalkan semua.
@@ -85,7 +87,7 @@ def simpan(mk, rows, ids, snapshot):
         # Compare-and-set juga mencegah overwrite saat database tidak mendukung row lock.
         from django.db.models import Q
         for row in rows:
-            query = mk.pertemuan.filter(pk=row['id'])
+            query = rps.pertemuan.filter(pk=row['id'])
             for f in FIELDS:
                 query = query.filter(Q(**{f: ''}) | Q(**{f + '__isnull': True}))
             if query.update(**{f: row[f] for f in FIELDS}) != 1:

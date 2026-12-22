@@ -7,7 +7,7 @@
       <thead><tr><th>Periode</th><th>Kelas</th><th>Peserta</th><th>Aksi</th></tr></thead>
       <tbody>
         {% for k in daftar %}
-        <tr><td class="font-semibold">{{ k.periode }}</td><td>{{ k.nama_kelas }}</td><td>{{ k.jml }}</td>
+        <tr><td class="font-semibold">{{ k.rps.periode.kode }}</td><td>{{ k.nama_kelas }}</td><td>{{ k.jml }}</td>
           <td><a class="btn btn-sm btn-primary" href="{% url 'obe:kelas' k.pk %}">Buka</a></td></tr>
         {% empty %}<tr><td colspan="4" class="opacity-70">Belum ada kelas. Buat kelas pada formulir di samping.</td></tr>{% endfor %}
       </tbody>

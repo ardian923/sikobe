@@ -3,7 +3,7 @@
 <div class="card bg-base-100 shadow"><div class="card-body">
   <div class="flex justify-between items-center gap-4">
     <p class="text-sm opacity-70">CPL setiap Sub-CPMK mengikuti CPL CPMK induknya. Pertemuan dan bobot dihitung otomatis dari tab Pertemuan{% if not total_pertemuan %} (isi dulu tab Pertemuan agar bobot muncul){% endif %}.</p>
-    <button class="btn btn-sm btn-outline" hx-get="{% url 'obe:sub_tambah' mk.pk %}" hx-target="#form-area" hx-swap="outerHTML">+ Tambah Sub-CPMK</button>
+    <button class="btn btn-sm btn-outline" hx-get="{% url 'obe:sub_tambah' mk.pk %}?rps={{ rps_terpilih.pk }}" hx-target="#form-area" hx-swap="outerHTML">+ Tambah Sub-CPMK</button>
   </div>
   {% if not ada_rencana %}<div class="alert alert-warning">Mata kuliah ini belum punya CPL rencana. Isi matriks CPL di Excel pada halaman kurikulum, lalu petakan CPL pada CPMK.</div>{% endif %}
   {% if not ada_cpmk %}<div class="alert alert-warning">Buat CPMK dulu pada tab CPMK.</div>{% endif %}

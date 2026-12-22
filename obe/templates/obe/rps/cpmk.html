@@ -3,9 +3,18 @@
 <div class="card bg-base-100 shadow"><div class="card-body">
   <div class="flex justify-between items-center">
     <p class="text-sm opacity-70">Pilih satu CPL dari rencana mata kuliah untuk setiap CPMK; Sub-CPMK mengikuti CPL CPMK. Jumlah pertemuan dihitung otomatis. Bobot = pertemuan ÷ total pertemuan.</p>
-    <button class="btn btn-sm btn-outline" hx-get="{% url 'obe:cpmk_tambah' mk.pk %}" hx-target="#form-area" hx-swap="outerHTML">+ Tambah CPMK</button>
+    <button class="btn btn-sm btn-outline" hx-get="{% url 'obe:cpmk_tambah' mk.pk %}?rps={{ rps_terpilih.pk }}" hx-target="#form-area" hx-swap="outerHTML">+ Tambah CPMK</button>
   </div>
-  {% if user.is_authenticated %}<form method="post" action="{% url 'obe:ai_generate' mk.pk %}" onsubmit="return confirm('Kirim nama MK, SKS, CPL dan deskripsi tersimpan ke penyedia AI eksternal?')">{% csrf_token %}<input type="hidden" name="setuju" value="1"><button class="btn btn-outline btn-sm" {% if not user.ai_configuration.encrypted_api_key %}disabled title="Atur API key terlebih dahulu di Pengaturan AI"{% elif not ai_rencana_kosong %}disabled title="Rencana sudah berisi data"{% endif %}>Bantuan AI</button><span class="text-sm">{% if not user.ai_configuration.encrypted_api_key %}Atur API key terlebih dahulu di Pengaturan AI. {% elif not ai_rencana_kosong %}Rencana sudah berisi data dan tidak dapat diganti. {% endif %}Mengirim nama MK, SKS, CPL dan deskripsi tersimpan ke penyedia AI eksternal.</span></form>{% else %}<a href="{% url 'admin:login' %}">Login untuk Bantuan AI</a>{% endif %}
+  <div class="mt-4">
+    <p class="text-sm">Bantuan AI mengirim nama mata kuliah, SKS, CPL dan deskripsi RPS tersimpan ke penyedia AI. Periksa hasil sebelum menyimpan.</p>
+    {% if not ai_login %}<p role="status">Masuk terlebih dahulu untuk menggunakan bantuan AI. <a class="link" href="{% url 'admin:login' %}">Login</a></p>
+    {% elif not ai_key %}<p role="status">Atur API key Anda di <a class="link" href="{% url 'obe:ai_settings' %}">Pengaturan AI</a> terlebih dahulu.</p>
+    {% elif not ai_rencana_kosong %}<p role="status">Rencana sudah berisi data atau jumlah pertemuan tidak didukung; bantuan AI tidak dapat menggantinya.</p>{% endif %}
+    <form method="post" action="{% url 'obe:ai_generate' mk.pk %}?rps={{ rps_terpilih.pk }}">{% csrf_token %}
+      <label><input type="checkbox" name="setuju" value="1" required {% if not ai_key or not ai_rencana_kosong %}disabled{% endif %}> Saya setuju data tersebut dikirim ke penyedia AI.</label>
+      <button class="btn btn-outline btn-sm" type="submit" {% if not ai_key or not ai_rencana_kosong %}disabled{% endif %}>Bantuan AI</button>
+    </form>
+  </div>
   <div id="form-area"></div>
   {% include "obe/rps/_cpmk_tabel.html" %}
 </div></div>

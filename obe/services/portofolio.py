@@ -78,8 +78,8 @@ def ringkas(values, ambang):
     return [fmt(mean(values)), fmt(min(values)), fmt(median(values)), fmt(max(values)), tercapai, belum]
 
 def buat(kelas):
-    mk = kelas.mata_kuliah; prodi = mk.kurikulum.prodi
-    hs = hitung.hitung_kelas(kelas); subs, objek = hitung.muat_sub(mk)
+    mk = kelas.rps.mata_kuliah; prodi = mk.kurikulum.prodi
+    hs = hitung.hitung_kelas(kelas); subs, objek = hitung.muat_sub(kelas.rps)
     skor = hitung.skor_per_pendaftaran(h.pendaftaran.pk for h in hs)
     asesmen = [a for s in subs for a in objek[s.kode].asesmen.all()]
     # CPMK yang tidak mempunyai pertemuan tidak memiliki nilai terhitung.
@@ -135,16 +135,16 @@ def buat(kelas):
     cpmkdata={k:[v for h in hs if (v:=nilai_cpmk(h,k)) is not None] for k in cpmk}
     subdata={objek[s.kode].label:[h.nilai_sub[s.kode] for h in hs] for s in subs}
     head=['Kode','Rata-rata','Min.','Median','Maks.','Tercapai (n/%)','Belum (n/%)']
-    for table, data, ambang in ((tables[5],cpldata,D(56)),(tables[6],cpmkdata,D(56)),(tables[7],subdata,D(56))):
+    for table, data, ambang in ((tables[5],cpldata,prodi.ambang_cpl),(tables[6],cpmkdata,D(56)),(tables[7],subdata,prodi.ambang_sub_cpmk)):
         table_rows(table,head,[[k]+ringkas(v,ambang) for k,v in data.items()]); graph_below(table,'bar',list(data),[float(mean(v)) if v else 0 for v in data.values()],ambang, xlabel='Kode Capaian Pembelajaran', ylabel='Rata-rata Nilai')
     ambangparas=[p for p in paras if p.text.startswith('Ambang ketercapaian individu:')]
-    for p, a in zip(ambangparas,['56,00','56,00','56,00']):
+    for p, a in zip(ambangparas,[fmt(prodi.ambang_cpl),'56,00',fmt(prodi.ambang_sub_cpmk)]):
         settext(p, f'Ambang ketercapaian individu: {a} | Target ketuntasan kelas: '+('75%' if p is ambangparas[1] else 'belum ditetapkan'))
     labels=[]; achieved=[]; missing=[]
-    for data, ambang in ((cpldata,D(56)),(cpmkdata,D(56)),(subdata,D(56))):
+    for data, ambang in ((cpldata,prodi.ambang_cpl),(cpmkdata,D(56)),(subdata,prodi.ambang_sub_cpmk)):
         for k,v in data.items():
             if v: labels.append(k); achieved.append(100*sum(x>=ambang for x in v)/len(v)); missing.append(100-achieved[-1])
-    # Stacked plot; CPMK omitted because its threshold is unknown.
+    # Stacked plot untuk setiap capaian dengan ambangnya masing-masing.
     import matplotlib; matplotlib.use('Agg')
     from matplotlib import pyplot as plt
     fig,ax=plt.subplots(figsize=(6.1,2.6),layout='tight')

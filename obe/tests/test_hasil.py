@@ -13,7 +13,7 @@ class TestHasil(Dasar):
         mk, a = self.buat_mk("A", 3, [("CPL-01", 3), ("CPL-01", 3)])
         kelas, _ = self.ikut(mk, "20231", a, [80, 60], mahasiswa=self.mhs_baru("A1C024010"))   # nilai CPL 70
         self.ikut_lagi(kelas, a, [40, 40], self.mhs_baru("A1C024011"))                          # nilai CPL 40
-        r = self.client.get(reverse("obe:rps_hasil", args=[mk.pk]) + f"?kelas={kelas.pk}")
+        r = self.client.get(reverse("obe:rps_hasil", args=[mk.pk]) + f"?rps={kelas.rps_id}&kelas={kelas.pk}")
         self.assertContains(r, "CPL-01")
         self.assertContains(r, "C1-S1")          # baris Sub-CPMK
         self.assertContains(r, "1 dari 2")       # ambang 56: hanya yang bernilai 70
@@ -21,8 +21,8 @@ class TestHasil(Dasar):
 
     def test_hasil_tanpa_pertemuan(self):
         mk, a = self.buat_mk("A", 3, [("CPL-01", 0)])
-        self.ikut(mk, "20231", a, [80])
-        r = self.client.get(reverse("obe:rps_hasil", args=[mk.pk]))
+        kelas, _ = self.ikut(mk, "20231", a, [80])
+        r = self.client.get(reverse("obe:rps_hasil", args=[mk.pk]), {"rps": kelas.rps_id})
         self.assertContains(r, "Isi tab Pertemuan dulu")
 
     def test_hasil_tanpa_kelas(self):

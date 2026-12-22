@@ -1,3 +1,4 @@
+from obe.models import Periode, RPS
 from copy import deepcopy
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ class AIPlanTests(TestCase):
         prodi = Prodi.objects.create(kode='P', nama='Prodi')
         kur = Kurikulum.objects.create(prodi=prodi, tahun_mulai=2023)
         self.mk = MataKuliah.objects.create(kurikulum=kur, kode='MK', nama='MK', sks=3)
+        self.rps = RPS.objects.create(mata_kuliah=self.mk, periode=Periode.objects.create(kurikulum=self.mk.kurikulum, kode="20231"), deskripsi="deskripsi")
         cpl = CPL.objects.create(kurikulum=kur, kode='CPL1', deskripsi='CPL')
         RencanaCPLMK.objects.create(mata_kuliah=self.mk, cpl=cpl)
         self.payload = {'cpmk': [
@@ -53,9 +55,9 @@ class AIPlanTests(TestCase):
                     validasi_rencana(self.mk, q)
                 with self.assertRaises(ValidationError):
                     simpan_rencana(self.mk, q)
-            self.assertFalse(self.mk.cpmk.exists())
+            self.assertFalse(self.rps.cpmk.exists())
         simpan_rencana(self.mk, p)
-        self.assertEqual(self.mk.cpmk.count(), 16)
+        self.assertEqual(self.rps.cpmk.count(), 16)
 
     def test_more_than_16_cpl_is_rejected_without_changes(self):
         for i in range(2, 18):
@@ -65,8 +67,8 @@ class AIPlanTests(TestCase):
             with self.assertRaisesMessage(ValidationError, 'lebih dari 16 CPL'):
                 func(self.mk, self.payload)
         self.assertEqual(self.mk.rencana_cpl.count(), 17)
-        self.assertFalse(self.mk.cpmk.exists())
-        self.assertFalse(self.mk.pertemuan.exists())
+        self.assertFalse(self.rps.cpmk.exists())
+        self.assertFalse(self.rps.pertemuan.exists())
 
     def test_no_planned_cpl(self):
         self.mk.rencana_cpl.all().delete()
@@ -76,10 +78,10 @@ class AIPlanTests(TestCase):
             simpan_rencana(self.mk, self.payload)
 
     def test_simpan_dan_default_kosong(self):
-        kelas = Kelas.objects.create(mata_kuliah=self.mk, periode='20231')
-        Pertemuan.objects.create(mata_kuliah=self.mk, nomor=1)
+        kelas = Kelas.objects.create(rps=self.rps)
+        Pertemuan.objects.create(rps=self.rps, nomor=1)
         simpan_rencana(self.mk, self.payload)
-        self.assertEqual(self.mk.pertemuan.count(), 16)
+        self.assertEqual(self.rps.pertemuan.count(), 16)
         self.assertEqual(PertemuanAsesmen.objects.count(), 16)
         self.assertEqual(kelas.pk, Kelas.objects.get(pk=kelas.pk).pk)
         with self.assertRaises(ValidationError):
@@ -100,33 +102,33 @@ class AIPlanTests(TestCase):
         for p in variants:
             with self.subTest(payload=p), self.assertRaises(ValidationError):
                 simpan_rencana(self.mk, p)
-        self.assertFalse(self.mk.cpmk.exists())
+        self.assertFalse(self.rps.cpmk.exists())
 
     def test_existing_data_blocks_validation_and_save(self):
-        Pertemuan.objects.create(mata_kuliah=self.mk, nomor=1, materi='existing')
+        Pertemuan.objects.create(rps=self.rps, nomor=1, materi='existing')
         validasi_rencana(self.mk, self.payload)  # Preview tetap tersedia.
         with self.assertRaises(ValidationError):
             simpan_rencana(self.mk, self.payload)
-        self.assertEqual(self.mk.pertemuan.get().materi, 'existing')
+        self.assertEqual(self.rps.pertemuan.get().materi, 'existing')
 
     def test_rollback_on_failure(self):
         with patch('obe.services.ai_plan.PertemuanAsesmen.objects.create', side_effect=RuntimeError('failure')):
             with self.assertRaises(RuntimeError):
                 simpan_rencana(self.mk, self.payload)
-        self.assertFalse(self.mk.cpmk.exists())
-        self.assertFalse(self.mk.pertemuan.exists())
+        self.assertFalse(self.rps.cpmk.exists())
+        self.assertFalse(self.rps.pertemuan.exists())
 
     def test_existing_grades_of_class_block_even_if_other_course(self):
         other = MataKuliah.objects.create(kurikulum=self.mk.kurikulum, kode='OTHER', nama='Other', sks=1)
         cpl = self.mk.rencana_cpl.get().cpl
-        c = CPMK.objects.create(mata_kuliah=other, cpl=cpl, kode='C', deskripsi='C')
+        c = CPMK.objects.create(rps=RPS.objects.create(mata_kuliah=other, periode=self.rps.periode), cpl=cpl, kode='C', deskripsi='C')
         from obe.models import SubCPMK, Asesmen
         sub = SubCPMK.objects.create(cpmk=c, cpl=cpl, kode='S', deskripsi='S')
         a = Asesmen.objects.create(sub_cpmk=sub, jenis='tugas', persen_dalam_sub=100)
-        kelas = Kelas.objects.create(mata_kuliah=self.mk, periode='20231')
+        kelas = Kelas.objects.create(rps=self.rps)
         m = Mahasiswa.objects.create(nim='1', nama='M', prodi=self.mk.kurikulum.prodi)
         daftar = Pendaftaran.objects.create(mahasiswa=m, kelas=kelas)
-        Nilai.objects.create(pendaftaran=daftar, asesmen=a, skor=70)
+        Nilai.objects.bulk_create([Nilai(pendaftaran=daftar, asesmen=a, skor=70)])  # Simulasikan data lama yang tidak konsisten.
         with self.assertRaises(ValidationError):
             simpan_rencana(self.mk, self.payload)
         self.assertEqual(Nilai.objects.count(), 1)

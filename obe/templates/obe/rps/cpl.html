@@ -8,8 +8,8 @@
     {% for e in form.deskripsi.errors %}<span class="text-error text-sm">{{ e }}</span>{% endfor %}
   </label>
   <div><button class="btn btn-primary btn-sm">Simpan deskripsi</button>
-{% if user.is_authenticated %}<button type="button" id="ai-deskripsi" class="btn btn-outline btn-sm" {% if not user.ai_configuration.encrypted_api_key %}disabled title="Atur API key terlebih dahulu di Pengaturan AI"{% endif %}>Bantuan AI</button>{% else %}<a href="{% url 'admin:login' %}" class="btn btn-sm">Login untuk Bantuan AI</a>{% endif %}</div>
-<p class="text-sm">{% if user.is_authenticated and not user.ai_configuration.encrypted_api_key %}Atur API key terlebih dahulu di Pengaturan AI. {% endif %}Bantuan AI mengirim nama mata kuliah dan CPL rencana ke penyedia AI eksternal. Periksa hasil sebelum menyimpan.</p><div id="ai-error" class="text-error"></div>
+</div>
+<p class="text-sm opacity-70">Bantuan AI belum tersedia untuk RPS per periode.</p>
 </div></form>
 <div class="card bg-base-100 shadow"><div class="card-body">
   <p class="text-sm opacity-70">CPL terisi otomatis dari rencana kurikulum dan tidak diinput di sini. Penuhi lewat tab Sub-CPMK.</p>
@@ -25,4 +25,4 @@
     </tbody>
   </table></div>
 </div></div>
-<script>const btn=document.getElementById('ai-deskripsi');if(btn)btn.addEventListener('click',async()=>{if(!confirm('Kirim nama mata kuliah dan CPL rencana ke penyedia AI eksternal?'))return;btn.disabled=true;try{let r=await fetch("{% url 'obe:ai_deskripsi' mk.pk %}",{method:'POST',headers:{'X-CSRFToken':document.querySelector('[name=csrfmiddlewaretoken]').value,'Content-Type':'application/x-www-form-urlencoded'},body:'setuju=1'}),d=await r.json();if(!r.ok)throw Error(d.error);document.getElementById('id_deskripsi').value=d.deskripsi;document.getElementById('ai-error').textContent='';}catch(e){document.getElementById('ai-error').textContent=e.message||'Permintaan AI gagal.'}finally{btn.disabled=false}});</script>{% endblock %}
+{% endblock %}
