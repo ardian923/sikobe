@@ -54,3 +54,26 @@ class TestAIViews(TestCase):
         self.client.post(reverse('obe:ai_preview', args=[self.mk.pk]), {'rps': self.rps.pk, 'rencana': json.dumps(self.plan)})
         self.assertEqual(self.rps.cpmk.count(), 4)
         self.assertFalse(lain.cpmk.exists())
+
+    @patch('obe.ai_views.ai_provider.buat_deskripsi', return_value='Deskripsi AI')
+    def test_deskripsi_ai_dan_simpan_terikat_periode(self, mock):
+        lain = RPS.objects.create(mata_kuliah=self.mk, periode=Periode.objects.create(kurikulum=self.mk.kurikulum, kode='20232'), deskripsi='periode lain')
+        page = self.client.get(reverse('obe:rps_cpl', args=[self.mk.pk]), {'rps': self.rps.pk})
+        self.assertContains(page, 'id="ai-deskripsi"')
+        self.assertContains(page, f'name="rps" value="{self.rps.pk}"')
+        self.client.get(reverse('obe:rps_cpl', args=[self.mk.pk]), {'rps': lain.pk})
+        result = self.client.post(reverse('obe:ai_deskripsi', args=[self.mk.pk]) + f'?rps={self.rps.pk}', {'setuju': '1'})
+        self.assertEqual(result.json()['deskripsi'], 'Deskripsi AI')
+        self.rps.refresh_from_db()
+        self.assertEqual(self.rps.deskripsi, 'deskripsi')
+        self.client.get(reverse('obe:rps_cpl', args=[self.mk.pk]), {'rps': lain.pk})
+        self.client.post(reverse('obe:rps_cpl', args=[self.mk.pk]), {'rps': self.rps.pk, 'deskripsi': 'Deskripsi AI'})
+        self.rps.refresh_from_db(); lain.refresh_from_db()
+        self.assertEqual(self.rps.deskripsi, 'Deskripsi AI')
+        self.assertEqual(lain.deskripsi, 'periode lain')
+
+    def test_deskripsi_tanpa_kunci_nonaktif(self):
+        AIConfiguration.objects.filter(user=self.u).delete()
+        page = self.client.get(reverse('obe:rps_cpl', args=[self.mk.pk]), {'rps': self.rps.pk})
+        self.assertContains(page, 'Atur API key terlebih dahulu')
+        self.assertContains(page, 'id="ai-deskripsi" class="btn btn-outline btn-sm" disabled')

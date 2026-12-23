@@ -48,7 +48,7 @@ python manage.py check
 python manage.py test
 ```
 
-Pada versi paket ini, pemeriksaan Django dan **163 pengujian otomatis** lulus pada lingkungan Python 3.12/Django 5.2. Pengujian mencakup alur salin RPS, nilai kelas paralel, portofolio, DOCX dan MBZ; tidak membuktikan semua situasi penggunaan maupun koneksi ke layanan AI nyata. Lakukan uji penerimaan dengan data contoh sebelum pemakaian.
+Pada versi paket ini, pemeriksaan Django dan **165 pengujian otomatis** lulus pada lingkungan Python 3.12/Django 5.2. Pengujian mencakup alur salin RPS, nilai kelas paralel, portofolio, DOCX dan MBZ; tidak membuktikan semua situasi penggunaan maupun koneksi ke layanan AI nyata. Lakukan uji penerimaan dengan data contoh sebelum pemakaian.
 
 ## Sebelum memublikasikan
 

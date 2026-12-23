@@ -2,14 +2,16 @@
 {% block tab %}
 <form method="post" class="card bg-base-100 shadow mb-4"><div class="card-body">
   {% csrf_token %}
+  <input type="hidden" name="rps" value="{{ rps_terpilih.pk }}">
   <label class="form-control">
     <span class="label-text font-semibold mb-1">{{ form.deskripsi.label }}</span>
     {{ form.deskripsi }}
     {% for e in form.deskripsi.errors %}<span class="text-error text-sm">{{ e }}</span>{% endfor %}
   </label>
   <div><button class="btn btn-primary btn-sm">Simpan deskripsi</button>
-</div>
-<p class="text-sm opacity-70">Bantuan AI belum tersedia untuk RPS per periode.</p>
+  {% if user.is_authenticated %}<button type="button" id="ai-deskripsi" class="btn btn-outline btn-sm" {% if not user.ai_configuration.encrypted_api_key %}disabled{% endif %}>Bantuan AI</button>{% else %}<a href="{% url 'admin:login' %}" class="btn btn-sm">Login untuk Bantuan AI</a>{% endif %}</div>
+  <p class="text-sm">{% if user.is_authenticated and not user.ai_configuration.encrypted_api_key %}Atur API key terlebih dahulu di <a class="link" href="{% url 'obe:ai_settings' %}">Pengaturan AI</a>. {% endif %}Bantuan AI mengirim nama mata kuliah dan CPL rencana ke penyedia AI eksternal. Periksa hasil sebelum menyimpan.</p>
+  <div id="ai-error" class="text-error" role="status"></div>
 </div></form>
 <div class="card bg-base-100 shadow"><div class="card-body">
   <p class="text-sm opacity-70">CPL terisi otomatis dari rencana kurikulum dan tidak diinput di sini. Penuhi lewat tab Sub-CPMK.</p>
@@ -25,4 +27,29 @@
     </tbody>
   </table></div>
 </div></div>
+<script>
+(() => {
+  const btn = document.getElementById('ai-deskripsi');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const field = document.getElementById('id_deskripsi');
+    if (field.value.trim() && !confirm('Teks deskripsi di formulir akan diganti oleh hasil AI. Lanjutkan?')) return;
+    if (!confirm('Kirim nama mata kuliah dan CPL rencana ke penyedia AI eksternal?')) return;
+    btn.disabled = true;
+    try {
+      const response = await fetch("{% url 'obe:ai_deskripsi' mk.pk %}?rps={{ rps_terpilih.pk }}", {
+        method: 'POST',
+        headers: {'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value, 'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'setuju=1'
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Permintaan AI gagal.');
+      field.value = data.deskripsi;
+      document.getElementById('ai-error').textContent = 'Hasil belum disimpan. Periksa lalu klik Simpan deskripsi.';
+    } catch (error) {
+      document.getElementById('ai-error').textContent = error.message || 'Permintaan AI gagal.';
+    } finally { btn.disabled = false; }
+  });
+})();
+</script>
 {% endblock %}
